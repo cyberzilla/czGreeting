@@ -1,10 +1,11 @@
-import type { CursorPetCoat } from '../../core/types';
+import type { CursorPetCoat, CursorPetSpecies } from '../../core/types';
 import {
   type CatRenderExtras,
   type CatRigPose,
   CatSdfWorkspace,
 } from './catCompanionRig';
 import { buildTaperedRibbonGeometry, clampNumber } from './cursorStyles';
+import { getPetSpeciesSpec } from './petSpecies';
 
 export type Rgb = [number, number, number];
 
@@ -1760,7 +1761,7 @@ export class ShockwaveEngine {
 /* -------------------------------------------------------------------------- */
 
 interface CatFloatFx {
-  kind: 'z' | 'heart' | 'spark';
+  kind: 'z' | 'heart' | 'spark' | 'bubble';
   x: number;
   y: number;
   vx: number;
@@ -1817,6 +1818,101 @@ function makeDefaultCatPose(): CatRigPose {
     mouth: { open: 0 },
     shadow: { alpha: 1, scale: 1 },
   };
+}
+
+function makeDefaultPoseForSpecies(speciesId: CursorPetSpecies): CatRigPose {
+  const p = makeDefaultCatPose();
+  if (speciesId === 'cat') return p;
+  if (speciesId === 'shiba') {
+    p.tail.lift = 74 * CAT_DEG;
+    p.tail.curlUp = 114 * CAT_DEG;
+    p.tail.side = 5 * CAT_DEG;
+    p.tail.curlSide = 6 * CAT_DEG;
+    p.tail.ground = 0;
+    p.head.y = 53.5;
+    return p;
+  }
+  if (speciesId === 'wolf') {
+    p.chest.y = 31;
+    p.head.y = 55;
+    p.tail.lift = -22 * CAT_DEG;
+    p.tail.curlUp = 28 * CAT_DEG;
+    p.tail.side = 8 * CAT_DEG;
+    return p;
+  }
+  if (speciesId === 'goat') {
+    p.head.y = 55;
+    p.tail.lift = 58 * CAT_DEG;
+    p.tail.curlUp = 18 * CAT_DEG;
+    p.tail.ground = 0;
+    return p;
+  }
+  if (speciesId === 'sheep') {
+    p.tail.lift = -14 * CAT_DEG;
+    p.tail.curlUp = -12 * CAT_DEG;
+    p.tail.ground = 0;
+    return p;
+  }
+  if (speciesId === 'cow') {
+    p.pelvis.y = 29;
+    p.chest.y = 30.5;
+    p.head.y = 53.5;
+    p.tail.lift = -56 * CAT_DEG;
+    p.tail.curlUp = -14 * CAT_DEG;
+    p.tail.side = 6 * CAT_DEG;
+    return p;
+  }
+  if (speciesId === 'frog') {
+    p.pelvis = { x: 0, y: 14.5, z: -12, roll: 0 };
+    p.chest = { x: 0, y: 19.0, z: 8, roll: 0 };
+    p.head = { x: 0, y: 29.0, z: 16, yaw: 0, pitch: -4 * CAT_DEG, roll: 0 };
+    p.legFL = { x: 11.2, y: 0, z: 16.5, curl: 0 };
+    p.legFR = { x: -11.2, y: 0, z: 16.5, curl: 0 };
+    p.legBL = { x: 15.2, y: 0, z: -8.5, curl: 0.1 };
+    p.legBR = { x: -15.2, y: 0, z: -8.5, curl: 0.1 };
+    p.tail = { lift: 0, side: 0, curlUp: 0, curlSide: 0, wave: 0, phase: 0, ground: 0 };
+    return p;
+  }
+  if (speciesId === 'clownfish') {
+    p.pelvis = { x: 0, y: 20, z: -18, roll: 0 };
+    p.chest = { x: 0, y: 20, z: 10, roll: 0 };
+    p.head = { x: 0, y: 21, z: 22, yaw: 0, pitch: 0, roll: 0 };
+    p.tail = { lift: 0, side: 0, curlUp: 0, curlSide: 0, wave: 0.25, phase: 0, ground: 0 };
+    return p;
+  }
+  return p;
+}
+
+function buildFrogHopPose(cycle: number): CatRigPose {
+  let q = cycle % 1;
+  if (q < 0) q += 1;
+  const p = makeDefaultPoseForSpecies('frog');
+  if (q < 0.22) {
+    const c = Math.sin((q / 0.22) * Math.PI * 0.5);
+    p.root.squash = 1 - 0.12 * c;
+    p.pelvis.y = 14.5 - 2.0 * c;
+    p.chest.y = 19.0 - 2.0 * c;
+    p.head.pitch = 6 * CAT_DEG * c;
+    return p;
+  }
+  if (q < 0.80) {
+    const u = (q - 0.22) / 0.58;
+    const arc = Math.sin(Math.PI * u);
+    const cosArc = Math.cos(Math.PI * u);
+    p.root.y = 22 * arc;
+    p.root.pitch = -18 * CAT_DEG * cosArc;
+    p.root.squash = 1 + 0.10 * arc;
+    p.legFL = { x: 10.5, y: 5 * arc, z: 16.5 + 9 * arc, curl: 0.25 * arc };
+    p.legFR = { x: -10.5, y: 5 * arc, z: 16.5 + 9 * arc, curl: 0.25 * arc };
+    p.legBL = { x: 14.5, y: 6 * arc, z: -8.5 - 15 * arc, curl: 0.35 * arc };
+    p.legBR = { x: -14.5, y: 6 * arc, z: -8.5 - 15 * arc, curl: 0.35 * arc };
+    p.shadow.scale = 1 - 0.22 * arc;
+    p.shadow.alpha = 1 - 0.28 * arc;
+    return p;
+  }
+  const landU = (q - 0.80) / 0.20;
+  p.root.squash = 1 - 0.10 * Math.sin(Math.PI * landU);
+  return p;
 }
 
 function blendCatPose(a: CatRigPose, b: CatRigPose, t: number): CatRigPose {
@@ -2632,6 +2728,7 @@ export type CatIdleAction = 'none' | 'chase-tail' | 'meow' | 'shake' | 'stretch'
 
 export class CatCompanionEngine {
   private sdf = new CatSdfWorkspace();
+  private currentSpecies: CursorPetSpecies = 'cat';
   private cx = -999;
   private cy = -999;
   private vx = 0;
@@ -2709,6 +2806,7 @@ export class CatCompanionEngine {
   private blinkUntil = 0;
   private lastSleepZAt = 0;
   private lastHappyFxAt = 0;
+  private lastSwimBubbleAt = 0;
   private earTwitchUntil = 0;
   private nextEarTwitchAt = 0;
 
@@ -2812,6 +2910,7 @@ export class CatCompanionEngine {
     this.blinkUntil = 0;
     this.lastSleepZAt = 0;
     this.lastHappyFxAt = 0;
+    this.lastSwimBubbleAt = 0;
     this.earTwitchUntil = 0;
     this.nextEarTwitchAt = 0;
     this.resetFeet();
@@ -3017,6 +3116,22 @@ export class CatCompanionEngine {
     this.swatTargetX = x;
     this.swatTargetY = y;
 
+    if (this.currentSpecies === 'clownfish') {
+      const fxX = this.cx > -500 ? this.cx : x;
+      const fxY = this.cy > -500 ? this.cy : y;
+      for (let i = 0; i < 3; i++) {
+        this.spawnFx(
+          'bubble',
+          fxX + (i - 1) * 9,
+          fxY - 14 - i * 4,
+          (Math.random() - 0.5) * 18,
+          -28 - i * 8,
+          950,
+          4.2 + (i % 2) * 1.4,
+        );
+      }
+    }
+
     if (!this.swatActive) {
       this.swatActive = true;
       this.swatKind = kind;
@@ -3074,6 +3189,19 @@ export class CatCompanionEngine {
         ctx.bezierCurveTo(fx.x - r, fx.y - r * 0.25, fx.x - r * 0.5, fx.y - r, fx.x, fx.y - r * 0.35);
         ctx.bezierCurveTo(fx.x + r * 0.5, fx.y - r, fx.x + r, fx.y - r * 0.25, fx.x, fx.y + r * 0.35);
         ctx.fill();
+      } else if (fx.kind === 'bubble') {
+        const r = fx.size * (0.72 + 0.35 * p);
+        ctx.strokeStyle = rgba(mixRgb(hiRgb, [186, 230, 253], 0.55), a * 0.92);
+        ctx.fillStyle = rgba([224, 242, 254], a * 0.24);
+        ctx.lineWidth = Math.max(1.2, r * 0.24);
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = rgba([255, 255, 255], a * 0.85);
+        ctx.beginPath();
+        ctx.arc(fx.x - r * 0.32, fx.y - r * 0.32, Math.max(0.9, r * 0.22), 0, Math.PI * 2);
+        ctx.fill();
       } else {
         ctx.fillStyle = rgba(rgb, a * 0.95);
         drawFourPointStar(ctx, fx.x, fx.y, fx.size * (1 - p * 0.45));
@@ -3082,10 +3210,17 @@ export class CatCompanionEngine {
     ctx.restore();
   }
 
-  render(rc: EffectRenderContext, coatId: CursorPetCoat): boolean {
+  render(rc: EffectRenderContext, coatId: CursorPetCoat, speciesId: CursorPetSpecies = 'cat'): boolean {
     if (!rc.pointerInside && this.floatFx.length === 0) {
       return false;
     }
+
+    if (speciesId !== this.currentSpecies) {
+      this.currentSpecies = speciesId;
+      this.resetFeet();
+      this.triggerPoseTransition(0.2);
+    }
+    const spec = getPetSpeciesSpec(speciesId);
 
     const sec = rc.dtMs / 1000;
     const rigScale = 0.54 * rc.scale;
@@ -3627,8 +3762,24 @@ export class CatCompanionEngine {
     this.gazeX += (tgtGazeX - this.gazeX) * headEase;
     this.gazeY += (tgtGazeY - this.gazeY) * headEase;
 
+    const isSwimmer = spec.locomotion === 'swimmer';
+    const isHopper = spec.locomotion === 'hopper';
+
+    if (isSwimmer && rc.now - this.lastSwimBubbleAt > (this.gaitMode !== 'idle' ? 520 : 1450)) {
+      this.lastSwimBubbleAt = rc.now;
+      this.spawnFx(
+        'bubble',
+        this.cx + Math.sin(this.yaw) * 10 * rc.scale + (Math.random() - 0.5) * 6 * rc.scale,
+        this.cy - 12 * rc.scale,
+        (Math.random() - 0.5) * 10 * rc.scale,
+        -22 * rc.scale,
+        1100,
+        (3.4 + Math.random() * 1.8) * rc.scale,
+      );
+    }
+
     // 1) Base Rest Pose + Subtle Life
-    const basePose = makeDefaultCatPose();
+    const basePose = makeDefaultPoseForSpecies(speciesId);
     const idleCycle = (rc.now * 0.00038) % 1;
     const breath = 0.5 - 0.5 * Math.cos(2 * CAT_TAU * idleCycle);
     basePose.chest.y += 0.9 * breath;
@@ -3638,10 +3789,18 @@ export class CatCompanionEngine {
     basePose.head.yaw = this.headYaw;
     basePose.head.pitch = this.headPitch;
     basePose.head.roll = this.headRoll;
-    basePose.tail.side += 14 * CAT_DEG * Math.sin(CAT_TAU * idleCycle);
-    basePose.tail.curlSide += 30 * CAT_DEG * Math.sin(CAT_TAU * (idleCycle - 0.14));
-    basePose.tail.curlUp += 8 * CAT_DEG * Math.sin(2 * CAT_TAU * (idleCycle - 0.1));
-    if (rc.now < this.earTwitchUntil) {
+    if (isSwimmer) {
+      const hoverT = rc.now * 0.0032;
+      basePose.root.y += 1.8 * Math.sin(hoverT);
+      basePose.tail.side += 12 * CAT_DEG * Math.sin(hoverT * 1.35);
+      basePose.tail.curlSide += 16 * CAT_DEG * Math.sin(hoverT * 1.35 - 0.4);
+    } else if (spec.tail.enabled) {
+      const wagScale = speciesId === 'shiba' ? 1.3 : speciesId === 'cow' ? 0.65 : 1.0;
+      basePose.tail.side += 14 * wagScale * CAT_DEG * Math.sin(CAT_TAU * idleCycle);
+      basePose.tail.curlSide += 30 * wagScale * CAT_DEG * Math.sin(CAT_TAU * (idleCycle - 0.14));
+      basePose.tail.curlUp += 8 * CAT_DEG * Math.sin(2 * CAT_TAU * (idleCycle - 0.1));
+    }
+    if (rc.now < this.earTwitchUntil && spec.ear.style !== 'frog-eye-dome' && spec.ear.style !== 'fish-pectoral-fin') {
       const ep = 1 - (this.earTwitchUntil - rc.now) / 220;
       const eAmp = pulseBump(ep, 0.5, 0.45);
       basePose.earL.splay += 24 * CAT_DEG * eAmp;
@@ -3650,87 +3809,240 @@ export class CatCompanionEngine {
 
     let pose = cloneCatPose(basePose);
 
-    // 2) Full-Amplitude Walk / Gallop Locomotion Pose (when gaitMode is active; 0 when idle so X() steps naturally)
+    // 2) Full-Amplitude Locomotion Pose (Walk/Gallop for Quadrupeds, Hop for Frog, Sinusoid Swim for Clownfish)
     const moveStrength = this.gaitMode !== 'idle' ? 1 : 0;
     if (moveStrength > 0) {
-      const baseCycle = this.gaitMode === 'run' ? buildGallopPose(this.stridePhase) : buildWalkPose(this.stridePhase);
-      if (strideStretch > 1.005) {
-        if (this.gaitMode === 'run') {
-          for (const key of CAT_LEG_KEYS) {
-            baseCycle[key].z = GALLOP_METRICS.mid[key] + (baseCycle[key].z - GALLOP_METRICS.mid[key]) * strideStretch;
-          }
-        } else {
-          for (const key of CAT_LEG_KEYS) {
-            const restZ = PAW_CLIP_BASE[key].z;
-            baseCycle[key].z = restZ + (baseCycle[key].z - restZ) * strideStretch;
+      if (isHopper) {
+        pose = buildFrogHopPose(this.stridePhase);
+      } else if (isSwimmer) {
+        const swimT = rc.now * 0.011 + this.stridePhase * CAT_TAU;
+        const speedBias = clampNumber(this.effRigSpeed / 160, 0.3, 1.0);
+        pose = makeDefaultPoseForSpecies('clownfish');
+        pose.root.y += 2.2 * Math.sin(swimT * 0.5);
+        pose.root.roll = clampNumber(-this.yawVel * 0.14, -0.42, 0.42);
+        pose.tail.side = (0.34 + 0.16 * speedBias) * Math.sin(swimT);
+        pose.tail.curlSide = (0.42 + 0.18 * speedBias) * Math.sin(swimT - 0.65);
+        pose.head.yaw = clampNumber(this.headYaw * 0.7 - 0.09 * Math.sin(swimT), -0.9, 0.9);
+      } else {
+        const baseCycle = this.gaitMode === 'run' ? buildGallopPose(this.stridePhase) : buildWalkPose(this.stridePhase);
+        if (strideStretch > 1.005) {
+          if (this.gaitMode === 'run') {
+            for (const key of CAT_LEG_KEYS) {
+              baseCycle[key].z = GALLOP_METRICS.mid[key] + (baseCycle[key].z - GALLOP_METRICS.mid[key]) * strideStretch;
+            }
+          } else {
+            for (const key of CAT_LEG_KEYS) {
+              const restZ = PAW_CLIP_BASE[key].z;
+              baseCycle[key].z = restZ + (baseCycle[key].z - restZ) * strideStretch;
+            }
           }
         }
+        if (speciesId === 'shiba') {
+          baseCycle.tail.lift = 70 * CAT_DEG + 5 * CAT_DEG * Math.sin(this.stridePhase * CAT_TAU);
+          baseCycle.tail.curlUp = 96 * CAT_DEG + 8 * CAT_DEG * Math.cos(this.stridePhase * CAT_TAU);
+          baseCycle.tail.side = 5 * CAT_DEG * Math.sin(this.stridePhase * CAT_TAU);
+          baseCycle.tail.curlSide = 6 * CAT_DEG * Math.sin(this.stridePhase * CAT_TAU);
+          baseCycle.tail.ground = 0;
+        } else if (speciesId !== 'cat') {
+          const liftBlend = speciesId === 'wolf' ? 0.65 : 0.25;
+          const curlBlend = 0.35;
+          baseCycle.tail.lift = basePose.tail.lift + (baseCycle.tail.lift - basePose.tail.lift) * liftBlend;
+          baseCycle.tail.curlUp = basePose.tail.curlUp + (baseCycle.tail.curlUp - basePose.tail.curlUp) * curlBlend;
+          baseCycle.tail.side += basePose.tail.side;
+          baseCycle.tail.curlSide += basePose.tail.curlSide;
+          if (!spec.tail.enabled) {
+            baseCycle.tail = { ...basePose.tail };
+          }
+        }
+        pose = baseCycle;
       }
-      pose = baseCycle;
     }
 
-    // 3b) Continuous Hermite Sit -> Knead -> Curl -> Sleep Transition
+    const buildSpeciesSleepPose = (): CatRigPose => {
+      if (speciesId === 'cat') return cloneCatPose(CAT_SLEEP_POSE);
+      const sp = makeDefaultPoseForSpecies(speciesId);
+      sp.eyes.open = 0;
+      if (speciesId === 'frog') {
+        sp.root.squash = 0.78;
+        sp.root.y = -2;
+        sp.pelvis = { x: 0, y: 10.5, z: -12, roll: 0 };
+        sp.chest = { x: 0, y: 13.5, z: 8, roll: 0 };
+        sp.head = { x: 0, y: 20.5, z: 16, yaw: 0, pitch: 4 * CAT_DEG, roll: 0 };
+        sp.legFL = { x: 11.5, y: 0, z: 12, curl: 0.7 };
+        sp.legFR = { x: -11.5, y: 0, z: 12, curl: 0.7 };
+        sp.legBL = { x: 13.5, y: 0, z: -8, curl: 0.85 };
+        sp.legBR = { x: -13.5, y: 0, z: -8, curl: 0.85 };
+        return sp;
+      }
+      if (speciesId === 'clownfish') {
+        sp.root.y = -4;
+        sp.root.roll = -0.28;
+        sp.tail.side = 0.28;
+        sp.tail.curlSide = 0.35;
+        return sp;
+      }
+      sp.pelvis = { x: 0, y: 14.5, z: -13, roll: speciesId === 'shiba' ? 0.22 : 0 };
+      sp.chest = { x: 0, y: 16.5, z: 10, roll: speciesId === 'shiba' ? 0.16 : 0 };
+      sp.head = {
+        x: 0,
+        y: 25.5,
+        z: 19,
+        yaw: speciesId === 'wolf' ? -0.58 : -0.15,
+        pitch: 16 * CAT_DEG,
+        roll: speciesId === 'goat' ? -0.14 : 0.08,
+      };
+      sp.legFL = { x: 8.5, y: 0, z: 14, curl: 0.92 };
+      sp.legFR = { x: -8.5, y: 0, z: 14, curl: 0.92 };
+      sp.legBL = { x: 9.2, y: 0, z: -10, curl: 0.95 };
+      sp.legBR = { x: -9.2, y: 0, z: -10, curl: 0.95 };
+      if (speciesId === 'wolf') {
+        sp.tail.lift = -5 * CAT_DEG;
+        sp.tail.side = 52 * CAT_DEG;
+        sp.tail.curlSide = 88 * CAT_DEG;
+        sp.tail.ground = 1;
+      }
+      return sp;
+    };
+
+    // 3b) Continuous Hermite Sit -> Knead -> Curl -> Sleep Transition (or species curl settle)
     if (this.lieDownActive) {
-      const liePose = sampleCatLieDownPose(this.lieDownPhase);
-      const lookBlend = 1 - smoothstep01(0, 0.52, this.lieDownPhase);
-      liePose.head.yaw = wrapAngle(liePose.head.yaw + wrapAngle(this.headYaw - liePose.head.yaw) * lookBlend);
-      liePose.head.pitch += this.headPitch * lookBlend;
-      liePose.head.roll += this.headRoll * lookBlend;
-      const lieEnterBlend = smoothstep01(0, 0.14, this.lieDownPhase);
-      pose = blendCatPose(basePose, liePose, lieEnterBlend);
+      if (speciesId === 'cat') {
+        const liePose = sampleCatLieDownPose(this.lieDownPhase);
+        const lookBlend = 1 - smoothstep01(0, 0.52, this.lieDownPhase);
+        liePose.head.yaw = wrapAngle(liePose.head.yaw + wrapAngle(this.headYaw - liePose.head.yaw) * lookBlend);
+        liePose.head.pitch += this.headPitch * lookBlend;
+        liePose.head.roll += this.headRoll * lookBlend;
+        const lieEnterBlend = smoothstep01(0, 0.14, this.lieDownPhase);
+        pose = blendCatPose(basePose, liePose, lieEnterBlend);
+      } else {
+        const targetSleep = buildSpeciesSleepPose();
+        const settleP = smoothstep01(0, 0.92, this.lieDownPhase);
+        pose = blendCatPose(basePose, targetSleep, settleP);
+      }
     }
 
     // 4) Rest / Sleep Pose (phase-locked breathing starts seamlessly from curl finish)
     if (this.sleepBlend > 0.01 && !this.lieDownActive) {
-      const sleepPose = cloneCatPose(CAT_SLEEP_POSE);
+      const sleepPose = buildSpeciesSleepPose();
       const sleepElapsed = Math.max(0, rc.now - this.sleepStartedAt);
       const sBreath = 0.5 - 0.5 * Math.cos(sleepElapsed * 0.0024);
       const sBreathDelayed = 0.5 - 0.5 * Math.cos(Math.max(0, sleepElapsed * 0.0024 - 0.08));
-      sleepPose.root.squash = 1 + 0.035 * sBreath;
+      sleepPose.root.squash *= 1 + 0.035 * sBreath;
       sleepPose.chest.y += 1.3 * sBreath;
       sleepPose.pelvis.y += 1.0 * sBreath;
       sleepPose.head.y += 0.7 * sBreathDelayed;
       pose = blendCatPose(pose, sleepPose, this.sleepBlend);
     }
 
-    // 5) Drag Play-Bow / Idle Stretch Pose
+    // 5) Drag Play-Bow / Shiba Sploot / Frog Leg-Stretch / Clownfish Peek
     if (this.dragBlend > 0.01) {
-      const stretchPose = makeDefaultCatPose();
-      stretchPose.pelvis = { x: 0, y: 32, z: -18, roll: 0 };
-      stretchPose.chest = { x: 0, y: 13, z: 7, roll: 0 };
-      stretchPose.head = { x: 0, y: 27, z: 21, yaw: this.headYaw * 0.4, pitch: -8 * CAT_DEG, roll: 0 };
-      stretchPose.legFL = { x: 11, y: 0, z: 38, curl: 0 };
-      stretchPose.legFR = { x: -11, y: 0, z: 38, curl: 0 };
-      stretchPose.legBL = { x: 11, y: 0, z: -18, curl: 0 };
-      stretchPose.legBR = { x: -11, y: 0, z: -18, curl: 0 };
-      stretchPose.earL = { pitch: 13 * CAT_DEG, splay: 10 * CAT_DEG };
-      stretchPose.earR = { pitch: 13 * CAT_DEG, splay: 10 * CAT_DEG };
-      stretchPose.tail.lift = 88 * CAT_DEG;
-      stretchPose.tail.curlUp = 55 * CAT_DEG;
+      const stretchPose = makeDefaultPoseForSpecies(speciesId);
+      if (speciesId === 'shiba') {
+        stretchPose.pelvis = { x: 0, y: 15, z: -16, roll: 0 };
+        stretchPose.chest = { x: 0, y: 17, z: 10, roll: 0 };
+        stretchPose.head = { x: 0, y: 31, z: 22, yaw: this.headYaw * 0.4, pitch: -4 * CAT_DEG, roll: 0 };
+        stretchPose.legFL = { x: 10, y: 0, z: 27, curl: 0 };
+        stretchPose.legFR = { x: -10, y: 0, z: 27, curl: 0 };
+        stretchPose.legBL = { x: 10, y: 0, z: -30, curl: 0 };
+        stretchPose.legBR = { x: -10, y: 0, z: -30, curl: 0 };
+        stretchPose.tail.side = 28 * CAT_DEG * Math.sin(rc.now * 0.012);
+        stretchPose.eyes.happy = 1;
+      } else if (speciesId === 'frog') {
+        stretchPose.root.squash = 0.88;
+        stretchPose.legBL = { x: 20, y: 0, z: -26, curl: 0 };
+        stretchPose.head.roll = -10 * CAT_DEG;
+        stretchPose.eyes.happy = 1;
+      } else if (speciesId === 'clownfish') {
+        const peekWave = Math.sin(rc.now * 0.008);
+        stretchPose.head.yaw = 0.45 * peekWave;
+        stretchPose.root.roll = -0.18 * peekWave;
+        stretchPose.tail.side = -0.25 * peekWave;
+      } else {
+        stretchPose.pelvis = { x: 0, y: 32, z: -18, roll: 0 };
+        stretchPose.chest = { x: 0, y: 13, z: 7, roll: 0 };
+        stretchPose.head = { x: 0, y: 27, z: 21, yaw: this.headYaw * 0.4, pitch: -8 * CAT_DEG, roll: 0 };
+        stretchPose.legFL = { x: 11, y: 0, z: 38, curl: 0 };
+        stretchPose.legFR = { x: -11, y: 0, z: 38, curl: 0 };
+        stretchPose.legBL = { x: 11, y: 0, z: -18, curl: 0 };
+        stretchPose.legBR = { x: -11, y: 0, z: -18, curl: 0 };
+        stretchPose.earL = { pitch: 13 * CAT_DEG, splay: 10 * CAT_DEG };
+        stretchPose.earR = { pitch: 13 * CAT_DEG, splay: 10 * CAT_DEG };
+        stretchPose.tail.lift = 88 * CAT_DEG;
+        stretchPose.tail.curlUp = 55 * CAT_DEG;
+      }
       pose = blendCatPose(pose, stretchPose, this.dragBlend);
     }
 
-    // 6) Spontaneous Idle Chase-Tail / Meow / Shake Gently
+    // 6) Spontaneous Idle Tricks (per-species signature behaviors)
     if (chaseTailMix > 0.01) {
-      const chasePose = buildWalkPose(this.stridePhase);
-      chasePose.pelvis.x = this.idleActionDir * 5.0;
-      chasePose.pelvis.z = -12;
-      chasePose.head.yaw = this.idleActionDir * 68 * CAT_DEG;
-      chasePose.head.pitch = 12 * CAT_DEG;
-      chasePose.head.roll = -this.idleActionDir * 14 * CAT_DEG;
-      chasePose.tail.lift = 24 * CAT_DEG;
-      chasePose.tail.side = this.idleActionDir * 68 * CAT_DEG;
-      chasePose.tail.curlSide = this.idleActionDir * 85 * CAT_DEG;
-      chasePose.tail.curlUp = 15 * CAT_DEG;
-      pose = blendCatPose(pose, chasePose, chaseTailMix);
+      if (speciesId === 'goat') {
+        // Myotonic Fainting Goat trick: clean 90-deg side tip-over with crisp stiff legs
+        const faintPose = makeDefaultPoseForSpecies('goat');
+        faintPose.root.roll = -1.42;
+        faintPose.root.pivotY = 18;
+        faintPose.root.y = 4;
+        faintPose.head.yaw = 0.25;
+        faintPose.head.roll = 0.12;
+        faintPose.legFL = { x: 8, y: 12, z: 24, curl: 0.15 };
+        faintPose.legFR = { x: -8, y: 14, z: 24, curl: 0.15 };
+        faintPose.legBL = { x: 8, y: 12, z: -22, curl: 0.15 };
+        faintPose.legBR = { x: -8, y: 14, z: -22, curl: 0.15 };
+        faintPose.eyes.open = 0;
+        faintPose.mouth.open = 0.4;
+        pose = blendCatPose(pose, faintPose, chaseTailMix);
+      } else if (speciesId === 'sheep') {
+        // Joyful Spring-Lamb Spronk!
+        const spronk = Math.abs(Math.sin(idleActionP * Math.PI * 2.5));
+        pose.root.y += 16 * spronk * chaseTailMix;
+        pose.legFL.curl = 0.65 * spronk * chaseTailMix;
+        pose.legFR.curl = 0.65 * spronk * chaseTailMix;
+        pose.legBL.curl = 0.65 * spronk * chaseTailMix;
+        pose.legBR.curl = 0.65 * spronk * chaseTailMix;
+        pose.eyes.happy = chaseTailMix;
+      } else if (speciesId === 'frog') {
+        const hopP = (idleActionP * 2) % 1;
+        pose = blendCatPose(pose, buildFrogHopPose(hopP), chaseTailMix);
+        pose.eyes.happy = chaseTailMix;
+      } else if (speciesId === 'clownfish') {
+        const sw = Math.sin(rc.now * 0.025);
+        pose.tail.side = 0.52 * sw * chaseTailMix;
+        pose.tail.curlSide = 0.58 * Math.sin(rc.now * 0.025 - 0.5) * chaseTailMix;
+        pose.root.roll = -0.24 * chaseTailMix;
+        pose.eyes.happy = chaseTailMix;
+      } else if (speciesId === 'cow') {
+        pose.head.yaw = this.idleActionDir * 52 * CAT_DEG * chaseTailMix;
+        pose.tail.side = 48 * CAT_DEG * Math.sin(rc.now * 0.015) * chaseTailMix;
+        pose.tail.lift = 20 * CAT_DEG * chaseTailMix;
+      } else {
+        const chasePose = buildWalkPose(this.stridePhase);
+        chasePose.pelvis.x = this.idleActionDir * 5.0;
+        chasePose.pelvis.z = -12;
+        chasePose.head.yaw = this.idleActionDir * 68 * CAT_DEG;
+        chasePose.head.pitch = 12 * CAT_DEG;
+        chasePose.head.roll = -this.idleActionDir * 14 * CAT_DEG;
+        chasePose.tail.lift = speciesId === 'shiba' ? 88 * CAT_DEG : 24 * CAT_DEG;
+        chasePose.tail.side = this.idleActionDir * 68 * CAT_DEG;
+        chasePose.tail.curlSide = this.idleActionDir * 85 * CAT_DEG;
+        chasePose.tail.curlUp = speciesId === 'shiba' ? 140 * CAT_DEG : 15 * CAT_DEG;
+        pose = blendCatPose(pose, chasePose, chaseTailMix);
+      }
     } else if (meowMix > 0.01) {
-      pose.chest.y += 3.2 * meowMix;
-      pose.pelvis.y += 1.4 * meowMix;
-      pose.head.y += 2.6 * meowMix;
-      pose.head.pitch -= 16 * CAT_DEG * meowMix;
-      pose.head.roll += this.idleActionDir * 10 * CAT_DEG * meowMix;
-      pose.tail.lift += 16 * CAT_DEG * meowMix;
-      pose.tail.curlUp += 14 * CAT_DEG * meowMix;
+      pose.chest.y += (isSwimmer ? 1.5 : 3.2) * meowMix;
+      pose.pelvis.y += (isSwimmer ? 0.5 : 1.4) * meowMix;
+      pose.head.y += (isSwimmer ? 1.5 : 2.6) * meowMix;
+      if (speciesId === 'wolf') {
+        pose.head.pitch -= 54 * CAT_DEG * meowMix;
+        pose.chest.y += 3.5 * meowMix;
+        pose.earL.pitch = -18 * CAT_DEG * meowMix;
+        pose.earR.pitch = -18 * CAT_DEG * meowMix;
+      } else {
+        pose.head.pitch -= 16 * CAT_DEG * meowMix;
+        pose.head.roll += this.idleActionDir * 10 * CAT_DEG * meowMix;
+      }
+      if (spec.tail.enabled && !isSwimmer) {
+        pose.tail.lift += 16 * CAT_DEG * meowMix;
+        pose.tail.curlUp += 14 * CAT_DEG * meowMix;
+      }
       pose.mouth.open = smoothBell(0.12, 0.68, idleActionP) * 0.95;
       if (idleActionP < 0.78) {
         pose.eyes.happy = Math.max(pose.eyes.happy, meowMix * 0.85);
@@ -3738,83 +4050,103 @@ export class CatCompanionEngine {
     }
 
     if (this.happyBlend > 0.01 && !isSwatting) {
-      const happyPose = makeDefaultCatPose();
+      const happyPose = makeDefaultPoseForSpecies(speciesId);
       const wig = Math.sin(rc.now * 0.036);
-      happyPose.pelvis = { x: wig * 1.8, y: 18, z: -9, roll: wig * 0.08 };
-      happyPose.chest = { x: wig * 2.2, y: 34, z: 5, roll: wig * 0.12 };
-      happyPose.head = { x: wig * 2.0, y: 56, z: 14, yaw: 0, pitch: -4 * CAT_DEG, roll: wig * 0.16 };
-      happyPose.legFL = { x: 9, y: 20, z: 12, curl: 0.4 };
-      happyPose.legFR = { x: -9, y: 20, z: 12, curl: 0.4 };
-      happyPose.legBL = { x: 9, y: 0, z: -6, curl: 0 };
-      happyPose.legBR = { x: -9, y: 0, z: -6, curl: 0 };
+      if (isSwimmer) {
+        happyPose.root.y += 4 * Math.abs(Math.sin(rc.now * 0.016));
+        happyPose.tail.side = 0.45 * wig;
+        happyPose.tail.curlSide = 0.55 * wig;
+      } else if (speciesId === 'frog') {
+        happyPose.root.y += 12 * Math.abs(Math.sin(rc.now * 0.014));
+        happyPose.head.roll = wig * 0.14;
+      } else {
+        happyPose.pelvis = { x: wig * 1.8, y: 18, z: -9, roll: wig * 0.08 };
+        happyPose.chest = { x: wig * 2.2, y: 34, z: 5, roll: wig * 0.12 };
+        happyPose.head = { x: wig * 2.0, y: 54, z: 14, yaw: 0, pitch: -4 * CAT_DEG, roll: wig * 0.16 };
+        happyPose.legFL = { x: 9, y: 20, z: 12, curl: 0.4 };
+        happyPose.legFR = { x: -9, y: 20, z: 12, curl: 0.4 };
+        happyPose.legBL = { x: 9, y: 0, z: -6, curl: 0 };
+        happyPose.legBR = { x: -9, y: 0, z: -6, curl: 0 };
+      }
       happyPose.eyes.happy = 1;
       pose = blendCatPose(pose, happyPose, this.happyBlend);
     }
 
-    // 7) Click Interactions (Left/Right/Middle click slam flat onto the floor at q = 0.40..0.55)
+    // 7) Click Interactions (paw slam for legged pets; cheerful fin surge & dart for swimmer fish)
     if (isSwatting) {
-      const swatPose = samplePawSlamPose(this.swatKind, swatP, this.yaw);
-      const clickEn = smoothstep01(0, 0.1, swatP) * (1 - smoothstep01(0.76, 1, swatP));
-      const activeKeys: readonly CatLegKey[] = isDoubleSwat
-        ? ['legFL', 'legFR']
-        : this.swatSide > 0
-          ? ['legFL']
-          : ['legFR'];
-      const movAtten = moveStrength > 0.3 ? moveStrength : 0;
-      pose.root.yaw = wrapAngle(pose.root.yaw + swatPose.root.yaw);
-      for (const k of ['pelvis', 'chest', 'head', 'earL', 'earR', 'tail', 'eyes'] as const) {
-        if (k === 'eyes') {
-          pose.eyes.open = Math.max(pose.eyes.open, swatPose.eyes.open);
-          continue;
-        }
-        const att = k === 'pelvis' ? 1 - 0.55 * movAtten : k === 'chest' ? 1 - 0.3 * movAtten : 1 - 0.15 * movAtten;
-        const baseG = PAW_CLIP_BASE[k] as Record<string, number>;
-        const targetG = swatPose[k] as Record<string, number>;
-        const dstG = pose[k] as Record<string, number>;
-        for (const prop of Object.keys(targetG)) {
-          dstG[prop] += (targetG[prop] - baseG[prop]) * att;
-        }
-      }
-      for (const k of ['legFL', 'legFR', 'legBL', 'legBR'] as const) {
-        const targetL = swatPose[k];
-        if (activeKeys.includes(k)) {
-          const hitEnv = smoothstep01(0.12, PAW_HIT_PHASE, swatP) * (1 - smoothstep01(0.56, 0.86, swatP));
-          let pawX = pose[k].x + (targetL.x - pose[k].x) * clickEn;
-          let pawY = pose[k].y + (targetL.y - pose[k].y) * clickEn;
-          let pawZ = pose[k].z + (targetL.z - pose[k].z) * clickEn;
-          const pawCurl = pose[k].curl + (targetL.curl - pose[k].curl) * clickEn;
-          if (hitEnv > 0.01) {
-            const aimAnchorX = this.swatHit ? this.swatHitX : this.cx;
-            const aimAnchorY = this.swatHit ? this.swatHitY : this.cy;
-            const rigDx = (this.swatTargetX - aimAnchorX) / Math.max(0.1, rigScale);
-            const rigDz = (this.swatTargetY - aimAnchorY) / Math.max(0.1, rigScale * CAT_SIN_EL);
-            const cy = Math.cos(this.yaw);
-            const sy = Math.sin(this.yaw);
-            const hitX = isDoubleSwat ? 0 : this.swatSide * PAW_SLAM_X;
-            const hitZ = PAW_SLAM_Z + 1.8;
-            let reachX = rigDx - (hitX * cy + hitZ * sy);
-            let reachZ = rigDz - (-hitX * sy + hitZ * cy);
-            const reachD = Math.hypot(reachX, reachZ);
-            if (reachD > 8) {
-              reachX *= 8 / reachD;
-              reachZ *= 8 / reachD;
-            }
-            const locX = (reachX * cy - reachZ * sy) * hitEnv;
-            const locZ = (reachX * sy + reachZ * cy) * hitEnv;
-            pawX += locX;
-            pawZ += locZ;
-            const leanW = 0.25 / activeKeys.length;
-            pose.chest.x += locX * leanW;
-            pose.chest.z += locZ * leanW;
+      if (isSwimmer) {
+        const dartS = Math.sin(Math.PI * swatP);
+        pose.chest.z += 6.5 * dartS;
+        pose.pelvis.z += 6.5 * dartS;
+        pose.head.z += 7.5 * dartS;
+        pose.root.pitch = -12 * CAT_DEG * dartS;
+        pose.tail.side = 0.48 * Math.sin(swatP * CAT_TAU * 2.5);
+        pose.tail.curlSide = 0.62 * Math.sin(swatP * CAT_TAU * 2.5 - 0.6);
+      } else {
+        const swatPose = samplePawSlamPose(this.swatKind, swatP, this.yaw);
+        const clickEn = smoothstep01(0, 0.1, swatP) * (1 - smoothstep01(0.76, 1, swatP));
+        const activeKeys: readonly CatLegKey[] = isDoubleSwat
+          ? ['legFL', 'legFR']
+          : this.swatSide > 0
+            ? ['legFL']
+            : ['legFR'];
+        const movAtten = moveStrength > 0.3 ? moveStrength : 0;
+        pose.root.yaw = wrapAngle(pose.root.yaw + swatPose.root.yaw);
+        for (const k of ['pelvis', 'chest', 'head', 'earL', 'earR', 'tail', 'eyes'] as const) {
+          if (k === 'eyes') {
+            pose.eyes.open = Math.max(pose.eyes.open, swatPose.eyes.open);
+            continue;
           }
-          pose[k] = { x: pawX, y: pawY, z: pawZ, curl: pawCurl };
-        } else if (movAtten < 0.99) {
-          const baseL = PAW_CLIP_BASE[k];
-          const w = 1 - movAtten;
-          pose[k].x += (targetL.x - baseL.x) * w;
-          pose[k].y += (targetL.y - baseL.y) * w;
-          pose[k].z += (targetL.z - baseL.z) * w;
-          pose[k].curl += (targetL.curl - baseL.curl) * w;
+          if (k === 'tail' && speciesId !== 'cat') continue;
+          const att = k === 'pelvis' ? 1 - 0.55 * movAtten : k === 'chest' ? 1 - 0.3 * movAtten : 1 - 0.15 * movAtten;
+          const baseG = PAW_CLIP_BASE[k] as Record<string, number>;
+          const targetG = swatPose[k] as Record<string, number>;
+          const dstG = pose[k] as Record<string, number>;
+          for (const prop of Object.keys(targetG)) {
+            dstG[prop] += (targetG[prop] - baseG[prop]) * att;
+          }
+        }
+        for (const k of ['legFL', 'legFR', 'legBL', 'legBR'] as const) {
+          const targetL = swatPose[k];
+          if (activeKeys.includes(k)) {
+            const hitEnv = smoothstep01(0.12, PAW_HIT_PHASE, swatP) * (1 - smoothstep01(0.56, 0.86, swatP));
+            let pawX = pose[k].x + (targetL.x - pose[k].x) * clickEn;
+            let pawY = pose[k].y + (targetL.y - pose[k].y) * clickEn;
+            let pawZ = pose[k].z + (targetL.z - pose[k].z) * clickEn;
+            const pawCurl = pose[k].curl + (targetL.curl - pose[k].curl) * clickEn;
+            if (hitEnv > 0.01) {
+              const aimAnchorX = this.swatHit ? this.swatHitX : this.cx;
+              const aimAnchorY = this.swatHit ? this.swatHitY : this.cy;
+              const rigDx = (this.swatTargetX - aimAnchorX) / Math.max(0.1, rigScale);
+              const rigDz = (this.swatTargetY - aimAnchorY) / Math.max(0.1, rigScale * CAT_SIN_EL);
+              const cy = Math.cos(this.yaw);
+              const sy = Math.sin(this.yaw);
+              const hitX = isDoubleSwat ? 0 : this.swatSide * PAW_SLAM_X;
+              const hitZ = PAW_SLAM_Z + 1.8;
+              let reachX = rigDx - (hitX * cy + hitZ * sy);
+              let reachZ = rigDz - (-hitX * sy + hitZ * cy);
+              const reachD = Math.hypot(reachX, reachZ);
+              if (reachD > 8) {
+                reachX *= 8 / reachD;
+                reachZ *= 8 / reachD;
+              }
+              const locX = (reachX * cy - reachZ * sy) * hitEnv;
+              const locZ = (reachX * sy + reachZ * cy) * hitEnv;
+              pawX += locX;
+              pawZ += locZ;
+              const leanW = 0.25 / activeKeys.length;
+              pose.chest.x += locX * leanW;
+              pose.chest.z += locZ * leanW;
+            }
+            pose[k] = { x: pawX, y: pawY, z: pawZ, curl: pawCurl };
+          } else if (movAtten < 0.99) {
+            const baseL = PAW_CLIP_BASE[k];
+            const w = 1 - movAtten;
+            pose[k].x += (targetL.x - baseL.x) * w;
+            pose[k].y += (targetL.y - baseL.y) * w;
+            pose[k].z += (targetL.z - baseL.z) * w;
+            pose[k].curl += (targetL.curl - baseL.curl) * w;
+          }
         }
       }
     }
@@ -3941,7 +4273,7 @@ export class CatCompanionEngine {
       this.posePrevDt = sec;
     }
 
-    // 9c) Reference World-Space Foot Pinning & Corrective Alternating Stepping (X())
+    // 9c) Reference World-Space Foot Pinning & Corrective Alternating Stepping (X()) — legged pets only
     const pinSkipLegs = new Set<CatLegKey>();
     if (isSwatting) {
       if (isDoubleSwat) {
@@ -3956,6 +4288,8 @@ export class CatCompanionEngine {
     }
 
     const pinSurfaceAllowed =
+      spec.limb.hasLegs &&
+      !isHopper &&
       !this.lieDownActive &&
       this.sleepBlend < 0.25 &&
       this.rollBlend < 0.15 &&
@@ -4085,7 +4419,20 @@ export class CatCompanionEngine {
       }
     }
 
-    // Final world yaw, gaze, and blinking
+    // Attach non-interpolated species kinematics (frog throat puff / swimmer sinusoid) & final world yaw
+    if (spec.hasVocalSac) {
+      const idleThroat = 0.14 + 0.10 * Math.sin(rc.now * 0.0052);
+      pose.throatPuff = Math.max(idleThroat, meowMix * 1.05);
+    }
+    if (isSwimmer) {
+      const fastFactor = this.gaitMode !== 'idle' || isSwatting ? 1 : 0.35;
+      pose.swim = {
+        wavePhase: rc.now * (this.gaitMode !== 'idle' || isSwatting ? 0.014 : 0.006),
+        waveAmp: 0.25 + 0.55 * fastFactor,
+        finFlap: Math.sin(rc.now * (isSwatting || this.happyBlend > 0.2 ? 0.024 : 0.011)),
+      };
+    }
+
     pose.root.yaw = totalYawForFeet;
     if (rc.now < this.blinkUntil && pose.eyes.happy < 0.3 && pose.eyes.dizzy < 0.3) {
       pose.eyes.open = 0;
@@ -4093,7 +4440,7 @@ export class CatCompanionEngine {
     pose.eyes.lookX = this.gazeX;
     pose.eyes.lookY = this.gazeY;
 
-    const swatImpactActive = isSwatting && swatP >= PAW_HIT_PHASE;
+    const swatImpactActive = !isSwimmer && isSwatting && swatP >= PAW_HIT_PHASE;
     const impP = swatImpactActive ? clampNumber((swatP - PAW_HIT_PHASE) / 0.36, 0, 1) : 0;
     const impAlpha = swatImpactActive ? Math.pow(clampNumber(1 - impP, 0, 1), 1.4) : 0;
 
@@ -4108,7 +4455,7 @@ export class CatCompanionEngine {
       dizzyStarPhase: rc.now * 0.008,
     };
 
-    this.sdf.render(rc, this.cx, this.cy, rigScale, pose, coatId, extras);
+    this.sdf.render(rc, this.cx, this.cy, rigScale, pose, coatId, extras, speciesId);
     this.drawFloatFx(rc.ctx, Math.max(0.65, rc.alphaFactor), rc.rgb, rc.hiRgb);
     return true;
   }

@@ -4,12 +4,15 @@ import {
   getDefaultQuotesUrlForLocale,
   isQuranicQuotesUrl,
   isValidCursorPetCoat,
+  isValidCursorPetSpecies,
+  resolvePetCoatForSpecies,
 } from './types';
 import type { AppSettings, ChromeStorageArea, CursorSettings, StorageAdapter } from './types';
 
 export const DEFAULT_CURSOR_SETTINGS: CursorSettings = {
   style: 'default',
   svgPreset: 'aurora-arrow',
+  petSpecies: 'cat',
   petCoat: 'black',
   flagText: 'czGreeting',
   colorMode: 'accent',
@@ -211,7 +214,17 @@ export function isValidCursorSettings(value: unknown): value is CursorSettings {
   ) {
     return false;
   }
-  if (value.petCoat !== undefined && !isValidCursorPetCoat(value.petCoat)) {
+  if (value.petSpecies !== undefined && !isValidCursorPetSpecies(value.petSpecies)) {
+    return false;
+  }
+  const resolvedSpecies = isValidCursorPetSpecies(value.petSpecies)
+    ? value.petSpecies
+    : DEFAULT_CURSOR_SETTINGS.petSpecies ?? 'cat';
+  if (
+    value.petCoat !== undefined &&
+    (!isValidCursorPetCoat(value.petCoat) ||
+      resolvePetCoatForSpecies(resolvedSpecies, value.petCoat) !== value.petCoat)
+  ) {
     return false;
   }
   if (value.flagText !== undefined && typeof value.flagText !== 'string') return false;
@@ -227,6 +240,9 @@ export function isValidCursorSettings(value: unknown): value is CursorSettings {
 export function normalizeCursorSettings(raw: unknown): CursorSettings {
   if (isValidCursorSettings(raw)) return raw;
   if (!isObject(raw)) return DEFAULT_CURSOR_SETTINGS;
+  const petSpecies = isValidCursorPetSpecies(raw.petSpecies)
+    ? raw.petSpecies
+    : DEFAULT_CURSOR_SETTINGS.petSpecies ?? 'cat';
   return {
     style:
       typeof raw.style === 'string' && VALID_CURSOR_STYLES.has(raw.style)
@@ -239,9 +255,8 @@ export function normalizeCursorSettings(raw: unknown): CursorSettings {
       raw.svgPreset === 'ink-nib'
         ? raw.svgPreset
         : DEFAULT_CURSOR_SETTINGS.svgPreset,
-    petCoat: isValidCursorPetCoat(raw.petCoat)
-      ? raw.petCoat
-      : DEFAULT_CURSOR_SETTINGS.petCoat,
+    petSpecies,
+    petCoat: resolvePetCoatForSpecies(petSpecies, raw.petCoat),
     flagText:
       typeof raw.flagText === 'string'
         ? raw.flagText.slice(0, 40)

@@ -557,7 +557,7 @@ export function CursorEffectsLayer({
       } else if (cur.style === 'shockwave') {
         if (shockwave.render(rc)) keepRunning = true;
       } else if (cur.style === 'cat-companion') {
-        if (catCompanion.render(rc, cur.petCoat ?? 'black') || pointerInside) keepRunning = true;
+        if (catCompanion.render(rc, cur.petCoat ?? 'black', cur.petSpecies ?? 'cat') || pointerInside) keepRunning = true;
       }
 
       if (clickBursts.length > 0 && renderClickBursts(clickBursts, rc)) {

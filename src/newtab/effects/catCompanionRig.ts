@@ -1,5 +1,6 @@
-import type { CursorPetCoat } from '../../core/types';
-import type { EffectRenderContext, Rgb } from './cursorSimulators';
+import type { CursorPetCoat, CursorPetSpecies } from '../../core/types';
+import type { EffectRenderContext } from './cursorSimulators';
+import { getPetSpeciesSpec, resolvePetPalette, type PetPalette, type PetSpeciesSpec } from './petSpecies';
 
 const CAT_ELEV_RAD = (22 * Math.PI) / 180;
 const CAT_SIN_EL = Math.sin(CAT_ELEV_RAD);
@@ -7,20 +8,8 @@ const CAT_COS_EL = Math.cos(CAT_ELEV_RAD);
 const TAU = Math.PI * 2;
 
 const RIG_SKULL: readonly [number, number, number] = [26, 20, 21.5];
-const RIG_HEAD_PULL = 0.85;
-const RIG_THIGH = 11.5;
-const RIG_SHIN = 11.0;
-const RIG_UPPER = 10.5;
-const RIG_FORE = 10.5;
 const RIG_TAIL_N = 12;
-const RIG_TAIL_LEN = 52;
-const RIG_TAIL_R0 = 4.5;
-const RIG_TAIL_R1 = 1.7;
 const RIG_OUTLINE = 1.85;
-const RIG_EYE_AZ = 0.485;
-const RIG_EYE_EL = 0.12;
-const RIG_EYE_R = 5.6;
-const RIG_EYE_W = 1.5;
 
 const EAR_TIP_X = 15.5;
 const EAR_TIP_Y = 41;
@@ -37,7 +26,7 @@ for (let i = 0; i < CIRCLE_N; i++) {
   CIRCLE_SIN[i] = Math.sin(a);
 }
 
-const MAX_BLOBS = 160;
+const MAX_BLOBS = 240;
 const PART_BODY = 0;
 const PART_LEG_START = 1;
 const PART_TAIL = 5;
@@ -94,27 +83,30 @@ export interface CatRigPose {
   };
   mouth: { open: number };
   shadow: { alpha: number; scale: number };
+  throatPuff?: number;
+  swim?: {
+    wavePhase: number;
+    waveAmp: number;
+    finFlap: number;
+  };
 }
 
-export interface CatPalette {
-  fur: string;
-  furRgb: Rgb;
-  rim: string;
-  rimLight: string | null;
-  eye: string;
-  pupil: string | null;
-  stripe: string | null;
-  earInner: string | null;
-  nose: string | null;
-  mouth: string;
-}
+export type CatPalette = PetPalette;
 
 export interface ResolvedCatRigData {
+  spec: PetSpeciesSpec;
   pelvis: Vec3;
   chest: Vec3;
   mid: Vec3;
   neckCtl: Vec3;
   head: Vec3;
+  snoutTip: Vec3 | null;
+  throatCenter: Vec3 | null;
+  vocalSacRad: number;
+  horns: Array<{ pts: Vec3[]; r0: number; r1: number }>;
+  beard: { base: Vec3; tip: Vec3; r0: number; r1: number } | null;
+  eyeDomes: { left: Vec3; right: Vec3; radius: number } | null;
+  swimSpinePts: Vec3[];
   headAxes: { x: Vec3; y: Vec3; z: Vec3 };
   earL: { base: Vec3; tip: Vec3 };
   earR: { base: Vec3; tip: Vec3 };
@@ -232,90 +224,12 @@ export function projectIsoPoint(p: Vec3): { x: number; y: number; depth: number 
   };
 }
 
-function mixRgbLocal(a: Rgb, b: Rgb, t: number): Rgb {
-  return [
-    Math.round(mix(a[0], b[0], t)),
-    Math.round(mix(a[1], b[1], t)),
-    Math.round(mix(a[2], b[2], t)),
-  ];
-}
-
-function rgbaLocal(rgb: Rgb, alpha: number): string {
-  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha.toFixed(3)})`;
-}
-
-export function resolveFluidCatPalette(coat: CursorPetCoat, rc: EffectRenderContext): CatPalette {
-  if (coat === 'tuxedo') {
-    return {
-      fur: '#14151a',
-      furRgb: [20, 21, 26],
-      rim: '#434753',
-      rimLight: '#c4cad4',
-      eye: '#b6cb69',
-      pupil: '#111216',
-      stripe: null,
-      earInner: null,
-      nose: '#f2979d',
-      mouth: '#a8414e',
-    };
-  }
-  if (coat === 'calico') {
-    return {
-      fur: '#faf8f4',
-      furRgb: [250, 248, 244],
-      rim: '#594538',
-      rimLight: '#d0c8be',
-      eye: '#f09a16',
-      pupil: '#18100a',
-      stripe: null,
-      earInner: '#dfb2a0',
-      nose: '#ec8c91',
-      mouth: '#9e3a46',
-    };
-  }
-  if (coat === 'orange') {
-    return {
-      fur: '#ee8e35',
-      furRgb: [238, 142, 53],
-      rim: '#b4520f',
-      rimLight: null,
-      eye: '#fff3d6',
-      pupil: '#1d0d04',
-      stripe: '#c55f14',
-      earInner: '#f7b89c',
-      nose: null,
-      mouth: '#6b1420',
-    };
-  }
-  if (coat === 'accent') {
-    const furRgb = mixRgbLocal(rc.rgb, [15, 19, 30], 0.16);
-    const rimRgb = mixRgbLocal(furRgb, [10, 12, 20], 0.48);
-    const stripeRgb = mixRgbLocal(furRgb, [8, 10, 18], 0.56);
-    return {
-      fur: rgbaLocal(furRgb, 1),
-      furRgb,
-      rim: rgbaLocal(rimRgb, 0.7),
-      rimLight: null,
-      eye: rgbaLocal(rc.hiRgb, 1),
-      pupil: null,
-      stripe: rgbaLocal(stripeRgb, 0.8),
-      earInner: null,
-      nose: null,
-      mouth: '#7f1d1d',
-    };
-  }
-  return {
-    fur: '#050505',
-    furRgb: [5, 5, 5],
-    rim: '#414141',
-    rimLight: null,
-    eye: '#eab73c',
-    pupil: null,
-    stripe: null,
-    earInner: null,
-    nose: null,
-    mouth: '#a32a38',
-  };
+export function resolveFluidCatPalette(
+  coat: CursorPetCoat,
+  rc: EffectRenderContext,
+  species: CursorPetSpecies = 'cat',
+): CatPalette {
+  return resolvePetPalette(species, coat, rc);
 }
 
 function createRootTransform(root: CatRigPose['root']) {
@@ -393,19 +307,30 @@ function solveTwoBoneIK(
   };
 }
 
-function computeEarSlice(side: 1 | -1, ear: { pitch: number; splay: number }, yOff: number) {
-  const f = clamp(yOff / 34, 0, 1);
+function computeEarSlice(
+  side: 1 | -1,
+  ear: { pitch: number; splay: number },
+  yOff: number,
+  earSpec?: PetSpeciesSpec['ear'],
+) {
+  const tipX = earSpec?.tipX ?? EAR_TIP_X;
+  const tipY = earSpec?.tipY ?? EAR_TIP_Y;
+  const tipZ = earSpec?.tipZ ?? EAR_TIP_Z;
+  const earH = earSpec?.height ?? EAR_H;
+  const hScale = earH / EAR_H;
+  const f = clamp(yOff / (34 * Math.max(0.65, hScale)), 0, 1);
   const sweepOut = 1 - Math.pow(1 - f, 1.9);
   const sweepIn = 1 - Math.pow(1 - f, 1.6);
   const sweepTh = 1 - Math.pow(1 - f, 1.5);
-  const o = 1 + 10.4 * Math.pow(sweepOut, 0.86);
-  const inn = 1 + 12.5 * Math.pow(sweepIn, 0.86);
+  const widthScale = earSpec?.style === 'pointed-shiba' ? 1.06 : earSpec?.style === 'pointed-wolf' ? 0.96 : 1.0;
+  const o = 1 + 10.4 * Math.pow(sweepOut, 0.86) * widthScale;
+  const inn = 1 + 12.5 * Math.pow(sweepIn, 0.86) * widthScale;
   const th = 1 + 9.5 * Math.pow(sweepTh, 0.86);
 
-  const damp = smoothstep(-34, -10, -yOff);
-  const rawX = EAR_TIP_X + (o - inn) * 0.5;
-  const rawY = EAR_TIP_Y - yOff;
-  const rawZ = EAR_TIP_Z + 0.06 * yOff;
+  const damp = smoothstep(-34 * hScale, -10 * hScale, -yOff);
+  const rawX = tipX + (o - inn) * 0.5;
+  const rawY = tipY - yOff;
+  const rawZ = tipZ + 0.06 * yOff;
   const px = 15;
   const py = 13;
   const pz = -2;
@@ -433,14 +358,15 @@ function computeEarSlice(side: 1 | -1, ear: { pitch: number; splay: number }, yO
   };
 }
 
-function solveCatRig(pose: CatRigPose): ResolvedCatRigData {
+function solveCatRig(pose: CatRigPose, speciesId: CursorPetSpecies = 'cat'): ResolvedCatRigData {
+  const spec = getPetSpeciesSpec(speciesId);
   const xf = createRootTransform(pose.root);
   const pel = v3(pose.pelvis.x, pose.pelvis.y, pose.pelvis.z);
   const ch = v3(pose.chest.x, pose.chest.y, pose.chest.z);
   const spineDelta = sub3(ch, pel);
   const spineDir = norm3(spineDelta, v3(0, 0, 1));
   const spineLen = len3(spineDelta);
-  const upFactor = smoothstep(0.05, 0.85, spineDir.y);
+  const upFactor = spec.locomotion === 'swimmer' ? 0 : smoothstep(0.05, 0.85, spineDir.y);
 
   const fwdFlat = norm3(v3(spineDelta.x, 0, Math.max(spineDelta.z, -6) + 9 + 6 * upFactor), v3(0, 0, 1));
   const sideFlat = v3(fwdFlat.z, 0, -fwdFlat.x);
@@ -457,11 +383,19 @@ function solveCatRig(pose: CatRigPose): ResolvedCatRigData {
 
   let backDir = v3(-fwdFlat.x * upFactor, 1 - upFactor, -fwdFlat.z * upFactor);
   backDir = norm3(add3(backDir, spineDir, -dot3(backDir, spineDir)), v3(0, 1, 0));
-  const midLift = clamp(1.5 + (28 - spineLen) * 0.35, -2, 7);
-  const midLocal = add3(lerp3(pel, ch, 0.5), backDir, midLift);
+  const midLift = spec.locomotion === 'swimmer'
+    ? 0.5
+    : clamp(1.5 + (28 - spineLen) * 0.35, -2, 7);
+  let midLocal = add3(lerp3(pel, ch, 0.5), backDir, midLift);
+
+  const swimWaveAmp = spec.locomotion === 'swimmer' ? (pose.swim?.waveAmp ?? 0.25) : 0;
+  const swimWavePhase = spec.locomotion === 'swimmer' ? (pose.swim?.wavePhase ?? 0) : 0;
+  if (spec.locomotion === 'swimmer' && swimWaveAmp > 0.001) {
+    midLocal = add3(midLocal, sideFlat, Math.sin(swimWavePhase) * swimWaveAmp * 7.5);
+  }
 
   const lowPt = Math.min(xf.pt(pel).y - pose.root.y, xf.pt(ch).y - pose.root.y);
-  xf.lift = Math.max(0, 8 - lowPt);
+  xf.lift = spec.locomotion === 'swimmer' ? Math.max(0, 14 - lowPt) : Math.max(0, 8 - lowPt);
 
   // Head axes & pulled neck pivot
   const h = pose.head;
@@ -486,11 +420,11 @@ function solveCatRig(pose: CatRigPose): ResolvedCatRigData {
   const headAxX = xf.vec(headRot(0.8, 0, 0));
   const headAxY = xf.vec(headRot(0, 0.8, 0));
   const headAxZ = xf.vec(headRot(0, 0, 0.8));
-  const headPos = xf.pt(lerp3(ch, v3(h.x, h.y, h.z), RIG_HEAD_PULL));
+  const headPos = xf.pt(lerp3(ch, v3(h.x, h.y, h.z), spec.headPull));
   const skullBottomY = Math.hypot(
-    headAxX.y * RIG_SKULL[0],
-    headAxY.y * RIG_SKULL[1],
-    headAxZ.y * RIG_SKULL[2],
+    headAxX.y * spec.skullScale[0],
+    headAxY.y * spec.skullScale[1],
+    headAxZ.y * spec.skullScale[2],
   );
   headPos.y += Math.max(0, skullBottomY - (headPos.y - pose.root.y));
 
@@ -501,167 +435,296 @@ function solveCatRig(pose: CatRigPose): ResolvedCatRigData {
   });
 
   const legs: ResolvedCatRigData['legs'] = [];
-  const solveLeg = (
-    key: 'legFL' | 'legFR' | 'legBL' | 'legBR',
-    side: 1 | -1,
-    isFront: boolean,
-    target: { x: number; y: number; z: number; curl: number },
-  ) => {
-    const hipLocal = isFront
-      ? makeSocket(ch, side, 8.6, 5 + upFactor, 1 + 9.5 * upFactor, pose.chest.roll || 0)
-      : makeSocket(pel, side, 9.2 + 2 * upFactor, 5 - 4 * upFactor, 2.5 * upFactor, pose.pelvis.roll || 0);
-    const liftFactor = smoothstep(4, 16, target.y);
-    const curl = clamp(target.curl || 0, 0, 1);
-    const fwdDefault = norm3(add3(v3(0.1 * side, 0, 1), fwdFlat, 0.6), fwdFlat);
-    const ankleTarget = v3(target.x, target.y + 4.6, target.z);
-    const limbDir = norm3(sub3(ankleTarget, hipLocal), v3(0, -1, 0));
-    const kneeCross = cross3(limbDir, sideFlat);
-    const bendSign = isFront ? -1 : 1;
-    const pole = add3(
-      add3(
-        v3(kneeCross.x * bendSign, kneeCross.y * bendSign, kneeCross.z * bendSign),
-        isFront ? v3(0, 1, 0) : fwdFlat,
-        0.7 * bendSign * dot3(limbDir, sideFlat) ** 2,
-      ),
-      sideFlat,
-      0.28 * side,
-    );
-    const solved = isFront
-      ? solveTwoBoneIK(hipLocal, ankleTarget, RIG_UPPER, RIG_FORE, pole)
-      : solveTwoBoneIK(hipLocal, ankleTarget, RIG_THIGH, RIG_SHIN, pole);
-    const shinForward = norm3(
-      add3(norm3(sub3(solved.paw, solved.knee), v3(0, -1, 0)), fwdFlat, isFront ? 0.9 : 0),
-      fwdDefault,
-    );
-    let footDir = norm3(lerp3(fwdDefault, shinForward, liftFactor * 0.85), fwdDefault);
-    footDir = norm3(lerp3(footDir, v3(0, -1, -0.25), curl * 0.8), fwdDefault);
-    const footPos = add3(solved.paw, footDir, 1.8);
-    footPos.y -= 0.2;
-    legs.push({
-      key,
-      isFront,
-      side,
-      hip: xf.pt(hipLocal),
-      knee: xf.pt(solved.knee),
-      paw: xf.pt(solved.paw),
-      foot: xf.pt(footPos),
-      dir: footDir,
-    });
-  };
-  solveLeg('legFL', 1, true, pose.legFL);
-  solveLeg('legFR', -1, true, pose.legFR);
-  solveLeg('legBL', 1, false, pose.legBL);
-  solveLeg('legBR', -1, false, pose.legBR);
+  if (spec.limb.hasLegs) {
+    const solveLeg = (
+      key: 'legFL' | 'legFR' | 'legBL' | 'legBR',
+      side: 1 | -1,
+      isFront: boolean,
+      target: { x: number; y: number; z: number; curl: number },
+    ) => {
+      const hipW = spec.limb.hipWidth;
+      const hipLocal = isFront
+        ? makeSocket(ch, side, hipW, 5 + upFactor, 1 + 9.5 * upFactor, pose.chest.roll || 0)
+        : makeSocket(pel, side, hipW + 0.5 + 2 * upFactor, 5 - 4 * upFactor, 2.5 * upFactor, pose.pelvis.roll || 0);
+      const liftFactor = smoothstep(4, 16, target.y);
+      const curl = clamp(target.curl || 0, 0, 1);
+      const fwdDefault = norm3(add3(v3(0.1 * side, 0, 1), fwdFlat, 0.6), fwdFlat);
+      const ankleTarget = v3(target.x, target.y + 4.6, target.z);
+      const limbDir = norm3(sub3(ankleTarget, hipLocal), v3(0, -1, 0));
+      const kneeCross = cross3(limbDir, sideFlat);
+      const bendSign = isFront ? -1 : 1;
+      const pole = add3(
+        add3(
+          v3(kneeCross.x * bendSign, kneeCross.y * bendSign, kneeCross.z * bendSign),
+          isFront ? v3(0, 1, 0) : fwdFlat,
+          0.7 * bendSign * dot3(limbDir, sideFlat) ** 2,
+        ),
+        sideFlat,
+        (spec.limb.isWebbed ? 0.52 : 0.28) * side,
+      );
+      const solved = isFront
+        ? solveTwoBoneIK(hipLocal, ankleTarget, spec.limb.upperLen, spec.limb.foreLen, pole)
+        : solveTwoBoneIK(hipLocal, ankleTarget, spec.limb.thighLen, spec.limb.shinLen, pole);
+      const shinForward = norm3(
+        add3(norm3(sub3(solved.paw, solved.knee), v3(0, -1, 0)), fwdFlat, isFront ? 0.9 : 0),
+        fwdDefault,
+      );
+      let footDir = norm3(lerp3(fwdDefault, shinForward, liftFactor * 0.85), fwdDefault);
+      footDir = norm3(lerp3(footDir, v3(0, -1, -0.25), curl * 0.8), fwdDefault);
+      const footPos = add3(solved.paw, footDir, spec.limb.isWebbed ? 2.4 : 1.8);
+      footPos.y -= 0.2;
+      legs.push({
+        key,
+        isFront,
+        side,
+        hip: xf.pt(hipLocal),
+        knee: xf.pt(solved.knee),
+        paw: xf.pt(solved.paw),
+        foot: xf.pt(footPos),
+        dir: footDir,
+      });
+    };
+    solveLeg('legFL', 1, true, pose.legFL);
+    solveLeg('legFR', -1, true, pose.legFR);
+    solveLeg('legBL', 1, false, pose.legBL);
+    solveLeg('legBR', -1, false, pose.legBR);
+  }
 
-  // Articulated kinetic 12-segment tail chain
-  const tailPose = pose.tail;
-  const segLen = RIG_TAIL_LEN / RIG_TAIL_N;
-  const upAxis = v3(0, 1, 0);
-  let tDir = v3(
-    -fwdFlat.x * Math.cos(tailPose.lift),
-    Math.sin(tailPose.lift),
-    -fwdFlat.z * Math.cos(tailPose.lift),
-  );
-  let tNorm = v3(
-    fwdFlat.x * Math.sin(tailPose.lift),
-    Math.cos(tailPose.lift),
-    fwdFlat.z * Math.sin(tailPose.lift),
-  );
-  tDir = xf.dir(rotateAxisAngle(tDir, upAxis, -tailPose.side));
-  tNorm = xf.dir(rotateAxisAngle(tNorm, upAxis, -tailPose.side));
-  const tailRootLocal = add3(
-    add3(add3(pel, spineDir, -9 - upFactor), fwdFlat, -3 - 7 * upFactor),
-    backDir,
-    3 * (1 - upFactor),
-  );
-  const tailPts: Vec3[] = [xf.pt(tailRootLocal)];
+  // Articulated kinetic tail chain (omitted for tailless frogs; shaped fan for clownfish)
+  const tailPts: Vec3[] = [];
   const tailRadii: number[] = [];
-  const evalTailR = (idx: number) => mix(RIG_TAIL_R0, RIG_TAIL_R1, Math.pow(idx / RIG_TAIL_N, 0.9));
-  const groundClamp = clamp(tailPose.ground, 0, 1);
-  if (groundClamp > 0) {
-    tailPts[0].y = Math.max(tailPts[0].y, mix(tailPts[0].y, pose.root.y + evalTailR(0), groundClamp));
-  }
-  tailRadii.push(evalTailR(0));
+  if (spec.tail.enabled && spec.tail.len > 0) {
+    const tailPose = pose.tail;
+    const segLen = spec.tail.len / RIG_TAIL_N;
+    const upAxis = v3(0, 1, 0);
+    let tDir = v3(
+      -fwdFlat.x * Math.cos(tailPose.lift),
+      Math.sin(tailPose.lift),
+      -fwdFlat.z * Math.cos(tailPose.lift),
+    );
+    let tNorm = v3(
+      fwdFlat.x * Math.sin(tailPose.lift),
+      Math.cos(tailPose.lift),
+      fwdFlat.z * Math.sin(tailPose.lift),
+    );
+    tDir = xf.dir(rotateAxisAngle(tDir, upAxis, -tailPose.side));
+    tNorm = xf.dir(rotateAxisAngle(tNorm, upAxis, -tailPose.side));
+    const tailBackDist = spec.tail.style === 'caudal' ? -6 : -9 - upFactor;
+    const tailRootLocal = add3(
+      add3(add3(pel, spineDir, tailBackDist), fwdFlat, -3 - 7 * upFactor),
+      backDir,
+      spec.tail.style === 'caudal' ? 0 : 3 * (1 - upFactor),
+    );
+    tailPts.push(xf.pt(tailRootLocal));
+    const evalTailR = (idx: number) => {
+      const u = idx / RIG_TAIL_N;
+      return u <= 0.5
+        ? mix(spec.tail.r0, spec.tail.rMid, u * 2)
+        : mix(spec.tail.rMid, spec.tail.r1, (u - 0.5) * 2);
+    };
+    const groundClamp = spec.locomotion === 'swimmer' ? 0 : clamp(tailPose.ground, 0, 1);
+    if (groundClamp > 0) {
+      tailPts[0].y = Math.max(tailPts[0].y, mix(tailPts[0].y, pose.root.y + evalTailR(0), groundClamp));
+    }
+    tailRadii.push(evalTailR(0));
 
-  let prevWave = 0;
-  let lastHoriz = { x: 0, z: 1 };
-  {
-    const dirHoriz = xf.dir(rotateAxisAngle(v3(-fwdFlat.x, 0, -fwdFlat.z), upAxis, -tailPose.side));
-    const dh = Math.hypot(dirHoriz.x, dirHoriz.z);
-    if (dh > 0.05) lastHoriz = { x: dirHoriz.x / dh, z: dirHoriz.z / dh };
-  }
+    let prevWave = 0;
+    let lastHoriz = { x: 0, z: 1 };
+    {
+      const dirHoriz = xf.dir(rotateAxisAngle(v3(-fwdFlat.x, 0, -fwdFlat.z), upAxis, -tailPose.side));
+      const dh = Math.hypot(dirHoriz.x, dirHoriz.z);
+      if (dh > 0.05) lastHoriz = { x: dirHoriz.x / dh, z: dirHoriz.z / dh };
+    }
 
-  for (let i = 1; i <= RIG_TAIL_N; i++) {
-    const binorm = cross3(tNorm, tDir);
-    const u = i / RIG_TAIL_N;
-    const wave = (tailPose.wave || 0) * Math.sin((tailPose.phase || 0) - 3.6 * u) * (0.15 + 0.85 * u);
-    const sideBend = (tailPose.curlSide || 0) / RIG_TAIL_N + (wave - prevWave);
-    const pitchBend = (tailPose.curlUp || 0) / RIG_TAIL_N;
-    prevWave = wave;
+    for (let i = 1; i <= RIG_TAIL_N; i++) {
+      const binorm = cross3(tNorm, tDir);
+      const u = i / RIG_TAIL_N;
+      const wave = (tailPose.wave || 0) * Math.sin((tailPose.phase || 0) - 3.6 * u) * (0.15 + 0.85 * u);
+      const sideBend = (tailPose.curlSide || 0) / RIG_TAIL_N + (wave - prevWave);
+      const pitchBend = (tailPose.curlUp || 0) / RIG_TAIL_N;
+      prevWave = wave;
 
-    const turned = norm3(add3(tDir, binorm, -Math.tan(clamp(sideBend, -1.2, 1.2))), tDir);
-    const nextDir = norm3(add3(turned, tNorm, Math.sin(pitchBend) / Math.max(0.25, Math.cos(pitchBend))), tDir);
-    tNorm = norm3(add3(tNorm, turned, -Math.sin(pitchBend) / Math.max(0.2, Math.cos(pitchBend))), tNorm);
-    tDir = nextDir;
-    tNorm = norm3(add3(tNorm, tDir, -dot3(tNorm, tDir)), tNorm);
+      const turned = norm3(add3(tDir, binorm, -Math.tan(clamp(sideBend, -1.2, 1.2))), tDir);
+      const nextDir = norm3(add3(turned, tNorm, Math.sin(pitchBend) / Math.max(0.25, Math.cos(pitchBend))), tDir);
+      tNorm = norm3(add3(tNorm, turned, -Math.sin(pitchBend) / Math.max(0.2, Math.cos(pitchBend))), tNorm);
+      tDir = nextDir;
+      tNorm = norm3(add3(tNorm, tDir, -dot3(tNorm, tDir)), tNorm);
 
-    const prevPt = tailPts[i - 1];
-    let nextPt = add3(prevPt, tDir, segLen);
-    const floorR = pose.root.y + evalTailR(i);
-    if (groundClamp > 0 && nextPt.y < floorR) {
-      const rawPt = nextPt;
-      const rawNorm = tNorm;
-      const liftRatio = Math.min(1, (floorR - nextPt.y) / segLen);
-      const clampedY = mix(nextPt.y, floorR, groundClamp);
-      const dy = clamp(clampedY - prevPt.y, -segLen, segLen);
-      const horizLen = Math.sqrt(Math.max(0.05, segLen * segLen - dy * dy));
-      const bias = Math.max(0, 0.45 - (tDir.x * lastHoriz.x + tDir.z * lastHoriz.z));
-      let hx = tDir.x + lastHoriz.x * bias;
-      let hz = tDir.z + lastHoriz.z * bias;
-      const hl = Math.hypot(hx, hz) || 1;
-      hx /= hl;
-      hz /= hl;
-      nextPt = v3(prevPt.x + hx * horizLen, clampedY, prevPt.z + hz * horizLen);
-      tDir = norm3(sub3(nextPt, prevPt), tDir);
-      tNorm = norm3(add3(add3(tNorm, upAxis, 3 * liftRatio * groundClamp), tDir, -dot3(tNorm, tDir)), upAxis);
-      if (groundClamp < 1) {
-        nextPt = lerp3(rawPt, nextPt, groundClamp);
+      const prevPt = tailPts[i - 1];
+      let nextPt = add3(prevPt, tDir, segLen);
+      const floorR = pose.root.y + evalTailR(i);
+      if (groundClamp > 0 && nextPt.y < floorR) {
+        const rawPt = nextPt;
+        const rawNorm = tNorm;
+        const liftRatio = Math.min(1, (floorR - nextPt.y) / segLen);
+        const clampedY = mix(nextPt.y, floorR, groundClamp);
+        const dy = clamp(clampedY - prevPt.y, -segLen, segLen);
+        const horizLen = Math.sqrt(Math.max(0.05, segLen * segLen - dy * dy));
+        const bias = Math.max(0, 0.45 - (tDir.x * lastHoriz.x + tDir.z * lastHoriz.z));
+        let hx = tDir.x + lastHoriz.x * bias;
+        let hz = tDir.z + lastHoriz.z * bias;
+        const hl = Math.hypot(hx, hz) || 1;
+        hx /= hl;
+        hz /= hl;
+        nextPt = v3(prevPt.x + hx * horizLen, clampedY, prevPt.z + hz * horizLen);
         tDir = norm3(sub3(nextPt, prevPt), tDir);
-        tNorm = norm3(add3(lerp3(rawNorm, tNorm, groundClamp), tDir, -dot3(tNorm, tDir)), rawNorm);
+        tNorm = norm3(add3(add3(tNorm, upAxis, 3 * liftRatio * groundClamp), tDir, -dot3(tNorm, tDir)), upAxis);
+        if (groundClamp < 1) {
+          nextPt = lerp3(rawPt, nextPt, groundClamp);
+          tDir = norm3(sub3(nextPt, prevPt), tDir);
+          tNorm = norm3(add3(lerp3(rawNorm, tNorm, groundClamp), tDir, -dot3(tNorm, tDir)), rawNorm);
+        }
       }
+      const hLen = Math.hypot(tDir.x, tDir.z);
+      if (hLen > 0.05) {
+        const mx = lastHoriz.x * (1 - hLen) + tDir.x;
+        const mz = lastHoriz.z * (1 - hLen) + tDir.z;
+        const ml = Math.hypot(mx, mz) || 1;
+        lastHoriz = { x: mx / ml, z: mz / ml };
+      }
+      tailPts.push(nextPt);
+      tailRadii.push(evalTailR(i));
     }
-    const hLen = Math.hypot(tDir.x, tDir.z);
-    if (hLen > 0.05) {
-      const mx = lastHoriz.x * (1 - hLen) + tDir.x;
-      const mz = lastHoriz.z * (1 - hLen) + tDir.z;
-      const ml = Math.hypot(mx, mz) || 1;
-      lastHoriz = { x: mx / ml, z: mz / ml };
-    }
-    tailPts.push(nextPt);
-    tailRadii.push(evalTailR(i));
   }
 
-  const earLBase = computeEarSlice(1, pose.earL, EAR_H);
-  const earLTip = computeEarSlice(1, pose.earL, 0);
-  const earRBase = computeEarSlice(-1, pose.earR, EAR_H);
-  const earRTip = computeEarSlice(-1, pose.earR, 0);
-  const neckCtlLocal = add3(ch, spineDir, 6);
-
-  return {
-    pelvis: xf.pt(pel),
-    chest: xf.pt(ch),
-    mid: xf.pt(midLocal),
-    neckCtl: xf.pt(neckCtlLocal),
-    head: headPos,
-    headAxes: { x: headAxX, y: headAxY, z: headAxZ },
-    earL: {
+  let earLAnchors: { base: Vec3; tip: Vec3 };
+  let earRAnchors: { base: Vec3; tip: Vec3 };
+  if (spec.ear.style.startsWith('pointed-')) {
+    const earLBase = computeEarSlice(1, pose.earL, spec.ear.height, spec.ear);
+    const earLTip = computeEarSlice(1, pose.earL, 0, spec.ear);
+    const earRBase = computeEarSlice(-1, pose.earR, spec.ear.height, spec.ear);
+    const earRTip = computeEarSlice(-1, pose.earR, 0, spec.ear);
+    earLAnchors = {
       base: headPoint(earLBase.x, earLBase.y, earLBase.z),
       tip: headPoint(earLTip.x, earLTip.y, earLTip.z),
-    },
-    earR: {
+    };
+    earRAnchors = {
       base: headPoint(earRBase.x, earRBase.y, earRBase.z),
       tip: headPoint(earRTip.x, earRTip.y, earRTip.z),
-    },
+    };
+  } else if (spec.ear.style.startsWith('side-')) {
+    const droopY = spec.ear.style === 'side-sheep' ? -3.5 : spec.ear.style === 'side-cow' ? -1.5 : 1.5;
+    const flapL = -(pose.earL.pitch || 0) * 6 + (pose.earL.splay || 0) * 4;
+    const flapR = -(pose.earR.pitch || 0) * 6 + (pose.earR.splay || 0) * 4;
+    earLAnchors = {
+      base: headPoint(14.5, 9.5, -2),
+      tip: headPoint(spec.ear.tipX, spec.ear.tipY + droopY + flapL, spec.ear.tipZ),
+    };
+    earRAnchors = {
+      base: headPoint(-14.5, 9.5, -2),
+      tip: headPoint(-spec.ear.tipX, spec.ear.tipY + droopY + flapR, spec.ear.tipZ),
+    };
+  } else if (spec.ear.style === 'frog-eye-dome') {
+    earLAnchors = {
+      base: headPoint(14.5, 11.0, 4.0),
+      tip: headPoint(16.5, 18.0, 5.0),
+    };
+    earRAnchors = {
+      base: headPoint(-14.5, 11.0, 4.0),
+      tip: headPoint(-16.5, 18.0, 5.0),
+    };
+  } else {
+    const flap = pose.swim?.finFlap ?? 0;
+    const chWorld = xf.pt(ch);
+    const finOut = xf.vec(v3(1, 0, 0));
+    const finBack = xf.vec(v3(0, 0, -1));
+    const finUp = xf.vec(v3(0, 1, 0));
+    earLAnchors = {
+      base: add3(add3(chWorld, finOut, 15), finUp, -3),
+      tip: add3(add3(add3(chWorld, finOut, 27 + flap * 4), finBack, 11 + flap * 3), finUp, -5),
+    };
+    earRAnchors = {
+      base: add3(add3(chWorld, finOut, -15), finUp, -3),
+      tip: add3(add3(add3(chWorld, finOut, -27 - flap * 4), finBack, 11 - flap * 3), finUp, -5),
+    };
+  }
+
+  // Species optional appendages (snout tip, horns, beard, vocal sac, frog eye domes)
+  const snoutTip = spec.snout.enabled
+    ? headPoint(0, spec.snout.yOffset - 1.5, spec.snout.zOffset + spec.snout.len)
+    : null;
+
+  const horns: ResolvedCatRigData['horns'] = [];
+  if (spec.hasHorns === 'goat') {
+    for (const s of [1, -1] as const) {
+      horns.push({
+        pts: [
+          headPoint(s * 8.2, 16.5, 1.5),
+          headPoint(s * 10.5, 27.5, -5.5),
+          headPoint(s * 13.5, 34.0, -15.5),
+        ],
+        r0: 3.8,
+        r1: 1.7,
+      });
+    }
+  } else if (spec.hasHorns === 'cow') {
+    for (const s of [1, -1] as const) {
+      horns.push({
+        pts: [
+          headPoint(s * 11.2, 15.5, 1.0),
+          headPoint(s * 16.5, 21.5, -1.0),
+          headPoint(s * 19.0, 26.8, 2.5),
+        ],
+        r0: 4.1,
+        r1: 1.8,
+      });
+    }
+  }
+
+  const beard = spec.hasBeard
+    ? {
+        base: headPoint(0, -10.5, 21.0),
+        tip: headPoint(0, -21.5, 20.5),
+        r0: 4.8,
+        r1: 1.7,
+      }
+    : null;
+
+  const throatPuff = clamp(pose.throatPuff ?? 0, 0, 1.2);
+  const throatCenter = spec.hasVocalSac ? headPoint(0, -10.5 - throatPuff * 4.5, 14.0) : null;
+  const vocalSacRad = spec.hasVocalSac ? 10.2 + throatPuff * 9.8 : 0;
+
+  const eyeDomes = spec.ear.style === 'frog-eye-dome'
+    ? {
+        left: headPoint(15.2, 14.0, 4.8),
+        right: headPoint(-15.2, 14.0, 4.8),
+        radius: 9.2,
+      }
+    : null;
+
+  const neckCtlLocal = add3(ch, spineDir, 6);
+  const pelvisW = xf.pt(pel);
+  const chestW = xf.pt(ch);
+  const midW = xf.pt(midLocal);
+  const swimSpinePts: Vec3[] = [];
+  if (spec.locomotion === 'swimmer') {
+    for (let i = 0; i <= 7; i++) {
+      const u = i / 7;
+      let pt = sampleQuad3(pelvisW, midW, chestW, u);
+      if (swimWaveAmp > 0.001) {
+        pt = add3(pt, xf.dir(sideFlat), Math.sin(swimWavePhase - u * 2.4) * swimWaveAmp * 5.2);
+      }
+      swimSpinePts.push(pt);
+    }
+  }
+
+  return {
+    spec,
+    pelvis: pelvisW,
+    chest: chestW,
+    mid: midW,
+    neckCtl: xf.pt(neckCtlLocal),
+    head: headPos,
+    snoutTip,
+    throatCenter,
+    vocalSacRad,
+    horns,
+    beard,
+    eyeDomes,
+    swimSpinePts,
+    headAxes: { x: headAxX, y: headAxY, z: headAxZ },
+    earL: earLAnchors,
+    earR: earRAnchors,
     tail: tailPts,
     tailRadii,
     legs,
@@ -860,28 +923,165 @@ export class CatSdfWorkspace {
       );
     };
 
+    const spec = rig.spec;
     const up = rig.upFactor;
     const stretchScale = clamp(Math.pow(28 / Math.max(rig.spineLen, 8), 0.25), 0.93, 1.13);
-    const rPelvis = mix(14.8, 19.0, up) * stretchScale;
-    const rMid = mix(14.4, 19.0, up) * stretchScale;
-    const rChest = mix(14.6, 16.4, up) * stretchScale;
-    const rNeck = mix(10.6, 12.6, up);
+    const rPelvis = mix(spec.bodyScale.pelvisR[0], spec.bodyScale.pelvisR[1], up) * stretchScale;
+    const rMid = mix(spec.bodyScale.midR[0], spec.bodyScale.midR[1], up) * stretchScale;
+    const rChest = mix(spec.bodyScale.chestR[0], spec.bodyScale.chestR[1], up) * stretchScale;
+    const rNeck = mix(spec.bodyScale.neckR[0], spec.bodyScale.neckR[1], up);
+    const torsoFwd = norm3(sub3(rig.chest, rig.pelvis), v3(0, 0, 1));
+    const torsoSide = norm3(cross3(rig.backDir, torsoFwd), v3(1, 0, 0));
 
-    // 1. Torso & Neck Spine
+    // 1. Torso & Neck Spine (with species-specific shape tuning)
     const spineStart = this.blobCount;
+    const swimGroundY = spec.locomotion === 'swimmer' ? null : floorY;
     for (let i = 0; i <= 7; i++) {
       const u = i / 7;
-      const r = (1 - u) * (1 - u) * rPelvis + 2 * u * (1 - u) * rMid + u * u * rChest;
-      pushSphere(PART_BODY, sampleQuad3(rig.pelvis, rig.mid, rig.chest, u), r);
+      let r = (1 - u) * (1 - u) * rPelvis + 2 * u * (1 - u) * rMid + u * u * rChest;
+      const pt = spec.locomotion === 'swimmer' && rig.swimSpinePts[i]
+        ? rig.swimSpinePts[i]
+        : sampleQuad3(rig.pelvis, rig.mid, rig.chest, u);
+      if (spec.id === 'frog') {
+        const flattenAx = Math.max(1, r);
+        pushOriented(
+          PART_BODY,
+          pt,
+          torsoSide,
+          rig.backDir,
+          torsoFwd,
+          flattenAx * 1.12,
+          flattenAx * 0.72,
+          flattenAx * 1.0,
+          floorY,
+        );
+      } else {
+        if (spec.locomotion === 'swimmer') {
+          r = i === 0 ? rPelvis * 0.68 : i === 7 ? rChest * 0.92 : r;
+          pushOriented(
+            PART_BODY,
+            pt,
+            torsoSide,
+            rig.backDir,
+            torsoFwd,
+            r * 0.76,
+            r * 1.06,
+            r * 1.0,
+            null,
+          );
+        } else {
+          pushSphere(PART_BODY, pt, r, swimGroundY);
+        }
+      }
     }
     this.chestBlobIdx = this.blobCount - 1;
-    for (let i = 1; i <= 5; i++) {
-      const u = i / 5;
-      pushSphere(PART_BODY, sampleQuad3(rig.chest, rig.neckCtl, rig.head, u), mix(rChest, rNeck, Math.sqrt(u)));
+    if (spec.locomotion !== 'swimmer') {
+      for (let i = 1; i <= 5; i++) {
+        const u = i / 5;
+        const neckRad = mix(rChest, rNeck, Math.sqrt(u));
+        if (spec.id === 'frog') {
+          pushOriented(
+            PART_BODY,
+            sampleQuad3(rig.chest, rig.neckCtl, rig.head, u),
+            torsoSide,
+            rig.backDir,
+            torsoFwd,
+            neckRad * 1.1,
+            neckRad * 0.74,
+            neckRad,
+            floorY,
+          );
+        } else {
+          pushSphere(PART_BODY, sampleQuad3(rig.chest, rig.neckCtl, rig.head, u), neckRad);
+        }
+      }
+    }
+
+    // Species torso extras merged inside PART_BODY
+    if (spec.hasRuff) {
+      pushOriented(
+        PART_BODY,
+        add3(add3(rig.chest, torsoFwd, 5.5), rig.backDir, -4.5),
+        torsoSide,
+        rig.backDir,
+        torsoFwd,
+        10.5,
+        10.5,
+        8.5,
+        floorY,
+      );
+    }
+    if (spec.hasUdder) {
+      pushSphere(PART_BODY, add3(rig.pelvis, rig.backDir, -11.5), 7.2, floorY);
+    }
+    if (spec.hasVocalSac && rig.throatCenter && rig.vocalSacRad > 2) {
+      pushOriented(
+        PART_BODY,
+        rig.throatCenter,
+        rig.headAxes.x,
+        rig.headAxes.y,
+        rig.headAxes.z,
+        rig.vocalSacRad * 1.12,
+        rig.vocalSacRad * 0.88,
+        rig.vocalSacRad * 1.0,
+        floorY,
+      );
+    }
+    if (spec.hasFleece) {
+      // Cloud wool ring clusters hugging torso, spine ridge, & shoulders so wool reads clearly from every angle
+      const stations: ReadonlyArray<[number, number, number]> = [
+        [0.12, 12.6, 7.8],
+        [0.36, 15.0, 8.6],
+        [0.62, 15.4, 8.8],
+        [0.88, 13.0, 7.8],
+      ];
+      for (let sIdx = 0; sIdx < stations.length; sIdx++) {
+        const [u, ringRad, puffR] = stations[sIdx];
+        const center = sampleQuad3(rig.pelvis, rig.mid, rig.chest, u);
+        for (let k = 0; k < 7; k++) {
+          const ang = (k / 7) * TAU + (sIdx % 2 === 0 ? 0.15 : 0.62);
+          const puffOff = add3(
+            v3(rig.backDir.x * Math.cos(ang), rig.backDir.y * Math.cos(ang), rig.backDir.z * Math.cos(ang)),
+            torsoSide,
+            Math.sin(ang),
+          );
+          pushSphere(PART_BODY, add3(center, puffOff, ringRad), puffR, floorY);
+        }
+      }
+      pushSphere(PART_BODY, add3(rig.chest, torsoFwd, 5.5), 9.4, floorY);
+    }
+    if (spec.hasFishFins) {
+      // Rounded clownfish dorsal fins (front large + rear secondary) & anal fin
+      const waveOff = (u: number) =>
+        rig.spec.locomotion === 'swimmer'
+          ? Math.sin((pose.swim?.wavePhase ?? 0) - u * 2.4) * (pose.swim?.waveAmp ?? 0.25) * 5.2
+          : 0;
+      const pushBlade = (u0: number, u1: number, dirSign: 1 | -1, h0: number, h1: number, r0: number, r1: number, steps: number) => {
+        for (let s = 0; s < steps; s++) {
+          const t = s / Math.max(1, steps - 1);
+          const u = mix(u0, u1, t);
+          const spinePt = add3(sampleQuad3(rig.pelvis, rig.mid, rig.chest, u), torsoSide, waveOff(u));
+          const finC = add3(spinePt, rig.backDir, dirSign * mix(h0, h1, Math.sin(Math.PI * t) * 0.45 + 0.55));
+          pushOriented(
+            PART_BODY,
+            finC,
+            torsoSide,
+            rig.backDir,
+            torsoFwd,
+            mix(2.3, 1.8, t),
+            mix(r0, r1, t),
+            mix(r0, r1, t) * 0.92,
+            null,
+          );
+        }
+      };
+      pushBlade(0.46, 0.84, 1, 16.5, 22.5, 5.5, 6.2, 5);
+      pushBlade(0.14, 0.40, 1, 12.5, 16.5, 4.4, 5.2, 3);
+      pushBlade(0.18, 0.42, -1, 11.5, 14.5, 4.2, 4.8, 3);
     }
     this.ranges.push({ part: PART_BODY, start: spineStart, end: this.blobCount - 1, rimKind: 0 });
 
-    // 2. 4 Tapering Legs & Sleek Cat Feet
+    // 2. 4 Tapering Legs & Feet (skipped cleanly for legless swimmers)
     for (let li = 0; li < rig.legs.length; li++) {
       const lg = rig.legs[li];
       const legPart = PART_LEG_START + li;
@@ -891,9 +1091,10 @@ export class CatSdfWorkspace {
         lg.knee.y * 1.7 - (lg.hip.y + lg.paw.y) * 0.35,
         lg.knee.z * 1.7 - (lg.hip.z + lg.paw.z) * 0.35,
       );
-      const rTop = lg.isFront ? 7.4 : mix(8.6, 12.0, up);
-      const rMid = lg.isFront ? 6.4 : mix(7.2, 9.5, up);
-      const rPaw = 5.1;
+      const legR = lg.isFront ? spec.limb.frontR : spec.limb.hindR;
+      const rTop = lg.isFront ? legR[0] : mix(legR[0], legR[0] * 1.25, up);
+      const rMid = lg.isFront ? legR[1] : mix(legR[1], legR[1] * 1.18, up);
+      const rPaw = legR[2];
       const start = this.blobCount;
       for (let s = 0; s <= 5; s++) {
         const u = s / 5;
@@ -902,9 +1103,10 @@ export class CatSdfWorkspace {
       }
       const fForward = rig.xfVec(lg.dir);
       const fSide = rig.xfVec(norm3(cross3(v3(0, 1, 0), lg.dir), v3(1, 0, 0)));
-      const f0 = 4.5 * 4.5;
-      const f1 = 7.0 * 7.0 - f0;
-      const f2 = 5.2 * 5.2 - f0;
+      const [fs0, fs1, fs2] = spec.limb.footScale;
+      const f0 = fs0 * fs0;
+      const f1 = fs1 * fs1 - f0;
+      const f2 = fs2 * fs2 - f0;
       this.pushCovBlob(
         legPart,
         lg.foot,
@@ -919,26 +1121,48 @@ export class CatSdfWorkspace {
       this.ranges.push({ part: legPart, start, end: this.blobCount - 1, rimKind: 1 });
     }
 
-    // 3. Articulated Tail
-    const tailStart = this.blobCount;
-    for (let i = 0; i < rig.tail.length; i++) {
-      pushSphere(PART_TAIL, rig.tail[i], rig.tailRadii[i]);
-      if (i < rig.tail.length - 1) {
-        const p0 = rig.tail[Math.max(0, i - 1)];
-        const p1 = rig.tail[i];
-        const p2 = rig.tail[i + 1];
-        const p3 = rig.tail[Math.min(rig.tail.length - 1, i + 2)];
-        const midPt = v3(
-          (9 * (p1.x + p2.x) - p0.x - p3.x) / 16,
-          (9 * (p1.y + p2.y) - p0.y - p3.y) / 16,
-          (9 * (p1.z + p2.z) - p0.z - p3.z) / 16,
-        );
-        pushSphere(PART_TAIL, midPt, (rig.tailRadii[i] + rig.tailRadii[i + 1]) * 0.5);
+    // 3. Articulated Tail / Caudal Fin (skipped when tailless e.g. frog)
+    if (rig.tail.length > 0) {
+      const tailStart = this.blobCount;
+      if (spec.tail.style === 'caudal') {
+        for (let i = 0; i < rig.tail.length; i++) {
+          const u = i / Math.max(1, rig.tail.length - 1);
+          const pt = rig.tail[i];
+          const prev = rig.tail[Math.max(0, i - 1)];
+          const next = rig.tail[Math.min(rig.tail.length - 1, i + 1)];
+          const tang = norm3(sub3(next, prev), torsoFwd);
+          const sideT = norm3(cross3(rig.backDir, tang), torsoSide);
+          const upT = norm3(cross3(tang, sideT), rig.backDir);
+          const rVert = rig.tailRadii[i];
+          const rLat = mix(3.4, 2.2, u);
+          pushOriented(PART_TAIL, pt, sideT, upT, tang, rLat, rVert, mix(4.2, 5.8, u), null);
+          if (u > 0.35 && i % 2 === 1) {
+            const lobeSpread = mix(3.0, 6.2, u);
+            pushOriented(PART_TAIL, add3(pt, upT, lobeSpread), sideT, upT, tang, rLat * 0.85, rVert * 0.65, 5.0, null);
+            pushOriented(PART_TAIL, add3(pt, upT, -lobeSpread), sideT, upT, tang, rLat * 0.85, rVert * 0.65, 5.0, null);
+          }
+        }
+      } else {
+        for (let i = 0; i < rig.tail.length; i++) {
+          pushSphere(PART_TAIL, rig.tail[i], rig.tailRadii[i], spec.locomotion === 'swimmer' ? null : floorY);
+          if (i < rig.tail.length - 1) {
+            const p0 = rig.tail[Math.max(0, i - 1)];
+            const p1 = rig.tail[i];
+            const p2 = rig.tail[i + 1];
+            const p3 = rig.tail[Math.min(rig.tail.length - 1, i + 2)];
+            const midPt = v3(
+              (9 * (p1.x + p2.x) - p0.x - p3.x) / 16,
+              (9 * (p1.y + p2.y) - p0.y - p3.y) / 16,
+              (9 * (p1.z + p2.z) - p0.z - p3.z) / 16,
+            );
+            pushSphere(PART_TAIL, midPt, (rig.tailRadii[i] + rig.tailRadii[i + 1]) * 0.5, spec.locomotion === 'swimmer' ? null : floorY);
+          }
+        }
       }
+      this.ranges.push({ part: PART_TAIL, start: tailStart, end: this.blobCount - 1, rimKind: 1 });
     }
-    this.ranges.push({ part: PART_TAIL, start: tailStart, end: this.blobCount - 1, rimKind: 1 });
 
-    // 4. Sculpted Head Skull
+    // 4. Sculpted Head Skull + Optional Muzzle, Cheeks, Horns, Beard, Topknot
     const skullStart = this.blobCount;
     pushOriented(
       PART_SKULL,
@@ -946,63 +1170,186 @@ export class CatSdfWorkspace {
       rig.headAxes.x,
       rig.headAxes.y,
       rig.headAxes.z,
-      RIG_SKULL[0],
-      RIG_SKULL[1],
-      RIG_SKULL[2],
+      spec.skullScale[0],
+      spec.skullScale[1],
+      spec.skullScale[2],
     );
+    if (spec.cheeks.enabled) {
+      for (const s of [1, -1] as const) {
+        pushOriented(
+          PART_SKULL,
+          rig.headPoint(s * spec.cheeks.x, spec.cheeks.y, spec.cheeks.z),
+          rig.headAxes.x,
+          rig.headAxes.y,
+          rig.headAxes.z,
+          spec.cheeks.rx,
+          spec.cheeks.ry,
+          spec.cheeks.rz,
+        );
+      }
+    }
+    if (spec.snout.enabled) {
+      const steps = 4;
+      for (let k = 0; k < steps; k++) {
+        const t = k / (steps - 1);
+        const lz = spec.snout.zOffset + spec.snout.len * t;
+        const ly = spec.snout.yOffset - t * 1.4;
+        const rad = mix(spec.snout.r0, spec.snout.r1, t);
+        pushOriented(
+          PART_SKULL,
+          rig.headPoint(0, ly, lz),
+          rig.headAxes.x,
+          rig.headAxes.y,
+          rig.headAxes.z,
+          spec.snout.wideMuzzle ? rad * 1.24 : rad * 1.04,
+          rad * (spec.snout.wideMuzzle ? 0.88 : 0.92),
+          rad * 0.95,
+        );
+      }
+    }
+    for (const horn of rig.horns) {
+      const segs = 6;
+      for (let s = 0; s <= segs; s++) {
+        const u = s / segs;
+        const pt = horn.pts.length >= 3
+          ? sampleQuad3(horn.pts[0], horn.pts[1], horn.pts[2], u)
+          : lerp3(horn.pts[0], horn.pts[horn.pts.length - 1], u);
+        pushSphere(PART_SKULL, pt, mix(horn.r0, horn.r1, u), null);
+      }
+    }
+    if (rig.beard) {
+      for (let s = 0; s <= 3; s++) {
+        const u = s / 3;
+        pushSphere(PART_SKULL, lerp3(rig.beard.base, rig.beard.tip, u), mix(rig.beard.r0, rig.beard.r1, u), null);
+      }
+    }
+    if (spec.hasFleece) {
+      const topknot: ReadonlyArray<[number, number, number, number]> = [
+        [0, 17.5, 4.5, 6.8],
+        [7.5, 16.0, 3.0, 5.8],
+        [-7.5, 16.0, 3.0, 5.8],
+        [4.2, 16.8, -3.5, 6.2],
+        [-4.2, 16.8, -3.5, 6.2],
+      ];
+      for (const [kx, ky, kz, kr] of topknot) {
+        pushSphere(PART_SKULL, rig.headPoint(kx, ky, kz), kr, null);
+      }
+    }
     this.ranges.push({ part: PART_SKULL, start: skullStart, end: this.blobCount - 1, rimKind: 2 });
 
-    // 5. Seamless 3D Tapered Ears welded into skull base
+    // 5. Seamless 3D Ears / Frog Eye Domes / Fish Pectoral Fins welded into hull
     const earConfigs: Array<[number, 1 | -1, { pitch: number; splay: number }]> = [
       [PART_EAR_L, 1, pose.earL],
       [PART_EAR_R, -1, pose.earR],
     ];
     for (const [part, side, ear] of earConfigs) {
       const start = this.blobCount;
-      const steps = 8;
-      for (let d = 0; d < steps; d++) {
-        const t = d / (steps - 1);
-        const yOff = EAR_H * (0.4 * t + 0.6 * t * t);
-        const sl = computeEarSlice(side, ear, yOff);
-        const ca = Math.cos(sl.a);
-        const sa = Math.sin(sl.a);
-        const cb = Math.cos(sl.b);
-        const sb = Math.sin(sl.b);
-        const earAx = (lx: number, ly: number, lz: number): Vec3 => {
-          const p0 = ly * ca - lz * sa;
-          const p1 = ly * sa + lz * ca;
-          const q0 = lx * cb - p0 * sb;
-          const q1 = lx * sb + p0 * cb;
-          return v3(
-            rig.headAxes.x.x * q0 + rig.headAxes.y.x * q1 + rig.headAxes.z.x * p1,
-            rig.headAxes.x.y * q0 + rig.headAxes.y.y * q1 + rig.headAxes.z.y * p1,
-            rig.headAxes.x.z * q0 + rig.headAxes.y.z * q1 + rig.headAxes.z.z * p1,
+      if (spec.ear.style.startsWith('pointed-')) {
+        const steps = 8;
+        const earH = spec.ear.height;
+        for (let d = 0; d < steps; d++) {
+          const t = d / (steps - 1);
+          const yOff = earH * (0.4 * t + 0.6 * t * t);
+          const sl = computeEarSlice(side, ear, yOff, spec.ear);
+          const ca = Math.cos(sl.a);
+          const sa = Math.sin(sl.a);
+          const cb = Math.cos(sl.b);
+          const sb = Math.sin(sl.b);
+          const earAx = (lx: number, ly: number, lz: number): Vec3 => {
+            const p0 = ly * ca - lz * sa;
+            const p1 = ly * sa + lz * ca;
+            const q0 = lx * cb - p0 * sb;
+            const q1 = lx * sb + p0 * cb;
+            return v3(
+              rig.headAxes.x.x * q0 + rig.headAxes.y.x * q1 + rig.headAxes.z.x * p1,
+              rig.headAxes.x.y * q0 + rig.headAxes.y.y * q1 + rig.headAxes.z.y * p1,
+              rig.headAxes.x.z * q0 + rig.headAxes.y.z * q1 + rig.headAxes.z.z * p1,
+            );
+          };
+          pushOriented(
+            part,
+            rig.headPoint(sl.x, sl.y, sl.z),
+            earAx(1, 0, 0),
+            earAx(0, 1, 0),
+            earAx(0, 0, 1),
+            sl.hw,
+            1 + 0.03 * yOff,
+            sl.th,
           );
-        };
+        }
+        this.ranges.push({ part, start, end: this.blobCount - 1, rimKind: 3 });
+        const earBaseIdx = this.blobCount - 1;
+        pushOriented(
+          PART_SKULL,
+          rig.head,
+          rig.headAxes.x,
+          rig.headAxes.y,
+          rig.headAxes.z,
+          spec.skullScale[0] * 0.995,
+          spec.skullScale[1] * 0.995,
+          spec.skullScale[2] * 0.995,
+        );
+        this.ranges.push({ part, start: earBaseIdx, end: this.blobCount - 1, rimKind: 0 });
+      } else if (spec.ear.style.startsWith('side-')) {
+        const anchor = side > 0 ? rig.earL : rig.earR;
+        const steps = 6;
+        const midCtrl = lerp3(anchor.base, anchor.tip, 0.45);
+        midCtrl.y += spec.ear.style === 'side-goat' ? 2.5 : -0.8;
+        const tang = norm3(sub3(anchor.tip, anchor.base), rig.headAxes.x);
+        const earNormal = rig.headAxes.z;
+        const earHeight = norm3(cross3(tang, earNormal), rig.headAxes.y);
+        for (let d = 0; d < steps; d++) {
+          const t = d / (steps - 1);
+          const pt = sampleQuad3(anchor.base, midCtrl, anchor.tip, t);
+          pushOriented(
+            part,
+            pt,
+            tang,
+            earHeight,
+            earNormal,
+            4.2,
+            mix(4.6, 2.5, t),
+            mix(3.4, 2.0, t),
+            null,
+          );
+        }
+        this.ranges.push({ part, start, end: this.blobCount - 1, rimKind: 3 });
+      } else if (spec.ear.style === 'frog-eye-dome' && rig.eyeDomes) {
+        const domePos = side > 0 ? rig.eyeDomes.left : rig.eyeDomes.right;
         pushOriented(
           part,
-          rig.headPoint(sl.x, sl.y, sl.z),
-          earAx(1, 0, 0),
-          earAx(0, 1, 0),
-          earAx(0, 0, 1),
-          sl.hw,
-          1 + 0.03 * yOff,
-          sl.th,
+          domePos,
+          rig.headAxes.x,
+          rig.headAxes.y,
+          rig.headAxes.z,
+          rig.eyeDomes.radius,
+          rig.eyeDomes.radius * 0.96,
+          rig.eyeDomes.radius * 0.96,
+          null,
         );
+        this.ranges.push({ part, start, end: this.blobCount - 1, rimKind: 3 });
+      } else if (spec.ear.style === 'fish-pectoral-fin') {
+        const anchor = side > 0 ? rig.earL : rig.earR;
+        const tang = norm3(sub3(anchor.tip, anchor.base), torsoSide);
+        const finUp = rig.backDir;
+        const finFlat = norm3(cross3(tang, finUp), torsoFwd);
+        const steps = 4;
+        for (let d = 0; d < steps; d++) {
+          const t = d / (steps - 1);
+          pushOriented(
+            part,
+            lerp3(anchor.base, anchor.tip, t),
+            tang,
+            finUp,
+            finFlat,
+            4.2,
+            mix(4.5, 6.2, Math.sin(t * Math.PI * 0.72)),
+            mix(2.6, 1.8, t),
+            null,
+          );
+        }
+        this.ranges.push({ part, start, end: this.blobCount - 1, rimKind: 3 });
       }
-      this.ranges.push({ part, start, end: this.blobCount - 1, rimKind: 3 });
-      const earBaseIdx = this.blobCount - 1;
-      pushOriented(
-        PART_SKULL,
-        rig.head,
-        rig.headAxes.x,
-        rig.headAxes.y,
-        rig.headAxes.z,
-        RIG_SKULL[0] * 0.995,
-        RIG_SKULL[1] * 0.995,
-        RIG_SKULL[2] * 0.995,
-      );
-      this.ranges.push({ part, start: earBaseIdx, end: this.blobCount - 1, rimKind: 0 });
     }
   }
 
@@ -1302,11 +1649,18 @@ export class CatSdfWorkspace {
         this.stampCapsule(grid, i, Math.min(i + 1, rg.end), isLegTip && i === loopEnd - 1 ? 2.5 : 0);
       }
     }
+    for (let p = 0; p < 9; p++) {
+      if (!active[p]) {
+        this.partGrids[p].fill(GRID_MAX_VAL, 0, cells);
+      }
+    }
 
     const baseFloor = pose.root.y;
     const standBlend =
-      (1 - smoothstep(17, 24, pose.pelvis.y - baseFloor)) *
-      (1 - smoothstep(0.2, 0.6, Math.abs(pose.root.roll)));
+      rig.spec.locomotion === 'swimmer'
+        ? 0
+        : (1 - smoothstep(17, 24, pose.pelvis.y - baseFloor)) *
+          (1 - smoothstep(0.2, 0.6, Math.abs(pose.root.roll)));
 
     if (standBlend > 0.02) {
       const pawEndIdx = this.ranges
@@ -1355,6 +1709,7 @@ export class CatSdfWorkspace {
     for (let i = 0; i < cells; i++) {
       let bodyU = smin(gBody[i], gSkull[i], 4);
       for (let p = PART_LEG_START; p <= PART_LEG_START + 3; p++) {
+        if (!active[p]) continue;
         const lm = smin(gBody[i], this.partGrids[p][i], legBlendK);
         if (lm < bodyU) bodyU = lm;
       }
@@ -1362,22 +1717,28 @@ export class CatSdfWorkspace {
     }
 
     this.blurOrig.set(this.mergedGrid.subarray(0, cells));
-    this.boxSmoothGrid(this.mergedGrid, blurPasses(1.7));
+    const smoothMul = rig.spec.hasFleece ? 0.55 : rig.spec.locomotion === 'swimmer' ? 0.72 : 1.0;
+    this.boxSmoothGrid(this.mergedGrid, Math.max(1, Math.round(blurPasses(1.7) * smoothMul)));
 
     const tipL = projectIsoPoint(rig.earL.tip);
     const tipR = projectIsoPoint(rig.earR.tip);
+    const hasPointedTips = rig.spec.ear.style.startsWith('pointed-');
     for (let j = 0, c = 0; j < this.gridH; j++) {
       const py = this.gridY0 + j * this.gridStep;
       for (let i = 0; i < this.gridW; i++, c++) {
-        const px = this.gridX0 + i * this.gridStep;
-        const d2 = Math.min(
-          (px - tipL.x) * (px - tipL.x) + (py - tipL.y) * (py - tipL.y),
-          (px - tipR.x) * (px - tipR.x) + (py - tipR.y) * (py - tipR.y),
-        );
-        if (d2 < 144) {
-          this.mergedGrid[c] = mix(this.blurOrig[c], this.mergedGrid[c], smoothstep(4, 12, Math.sqrt(d2)));
+        if (hasPointedTips) {
+          const px = this.gridX0 + i * this.gridStep;
+          const d2 = Math.min(
+            (px - tipL.x) * (px - tipL.x) + (py - tipL.y) * (py - tipL.y),
+            (px - tipR.x) * (px - tipR.x) + (py - tipR.y) * (py - tipR.y),
+          );
+          if (d2 < 144) {
+            this.mergedGrid[c] = mix(this.blurOrig[c], this.mergedGrid[c], smoothstep(4, 12, Math.sqrt(d2)));
+          }
         }
-        this.mergedGrid[c] = smin(this.mergedGrid[c], gTail[c], 5);
+        if (active[PART_TAIL]) {
+          this.mergedGrid[c] = smin(this.mergedGrid[c], gTail[c], rig.spec.tail.style === 'caudal' ? 3.5 : 5);
+        }
       }
     }
     this.boxSmoothGrid(this.mergedGrid, 1);
@@ -1485,17 +1846,79 @@ export class CatSdfWorkspace {
     );
   }
 
-  private isLightSurfaceAt(px: number, py: number, coatId: CursorPetCoat): boolean {
-    if (coatId === 'tuxedo') {
-      return this.sampleSdfGrid(this.patchGridA, px, py) < 0;
+  private isLightSurfaceAt(px: number, py: number, coatId: CursorPetCoat, speciesId: CursorPetSpecies = 'cat'): boolean {
+    if (speciesId === 'cat') {
+      if (coatId === 'tuxedo') {
+        return this.sampleSdfGrid(this.patchGridA, px, py) < 0;
+      }
+      if (coatId === 'calico') {
+        return this.sampleSdfGrid(this.patchGridA, px, py) > 0 && this.sampleSdfGrid(this.patchGridB, px, py) > 0;
+      }
+      return false;
     }
-    if (coatId === 'calico') {
-      return this.sampleSdfGrid(this.patchGridA, px, py) > 0 && this.sampleSdfGrid(this.patchGridB, px, py) > 0;
+    if (speciesId === 'clownfish' && coatId === 'midnight') {
+      return this.sampleSdfGrid(this.patchGridA, px, py) < 0;
     }
     return false;
   }
 
-  private renderCoatMarkings(ctx: CanvasRenderingContext2D, rig: ResolvedCatRigData, coatId: CursorPetCoat) {
+  private drawProjectedHorns(ctx: CanvasRenderingContext2D, rig: ResolvedCatRigData, palette: CatPalette) {
+    if (!palette.horn || rig.horns.length === 0) return;
+    ctx.save();
+    for (const horn of rig.horns) {
+      const steps = 8;
+      const spineScr: Array<{ x: number; y: number; r: number }> = [];
+      for (let s = 0; s <= steps; s++) {
+        const u = s / steps;
+        const pt = horn.pts.length >= 3
+          ? sampleQuad3(horn.pts[0], horn.pts[1], horn.pts[2], u)
+          : lerp3(horn.pts[0], horn.pts[horn.pts.length - 1], u);
+        const scr = projectIsoPoint(pt);
+        spineScr.push({ x: scr.x, y: scr.y, r: mix(horn.r0, horn.r1, u) });
+      }
+      const leftPts: Array<{ x: number; y: number }> = [];
+      const rightPts: Array<{ x: number; y: number }> = [];
+      for (let s = 0; s <= steps; s++) {
+        const prev = spineScr[Math.max(0, s - 1)];
+        const next = spineScr[Math.min(steps, s + 1)];
+        const dx = next.x - prev.x;
+        const dy = next.y - prev.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const r = spineScr[s].r + 0.6;
+        leftPts.push({ x: spineScr[s].x + nx * r, y: spineScr[s].y + ny * r });
+        rightPts.push({ x: spineScr[s].x - nx * r, y: spineScr[s].y - ny * r });
+      }
+      ctx.fillStyle = palette.horn;
+      ctx.strokeStyle = palette.rim;
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(leftPts[0].x, leftPts[0].y);
+      for (let s = 1; s < leftPts.length; s++) {
+        ctx.lineTo(leftPts[s].x, leftPts[s].y);
+      }
+      for (let s = rightPts.length - 1; s >= 0; s--) {
+        ctx.lineTo(rightPts[s].x, rightPts[s].y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private renderSpeciesMarkings(
+    ctx: CanvasRenderingContext2D,
+    rig: ResolvedCatRigData,
+    pose: CatRigPose,
+    coatId: CursorPetCoat,
+    palette: CatPalette,
+  ) {
+    const species = rig.spec.id;
+    const isCatCoat = species === 'cat' && (coatId === 'tuxedo' || coatId === 'calico');
+    if (species === 'cat' && !isCatCoat) return;
+
     const cells = this.gridW * this.gridH;
     const gw = this.gridW;
     const gh = this.gridH;
@@ -1513,6 +1936,7 @@ export class CatSdfWorkspace {
     const neckDir = norm3(neckDelta, torsoUp);
     const neckBack = norm3(cross3(neckDir, torsoSide), torsoUp);
 
+    const skullS = rig.spec.skullScale;
     const hxLen2 = Math.max(1e-4, dot3(rig.headAxes.x, rig.headAxes.x));
     const hyLen2 = Math.max(1e-4, dot3(rig.headAxes.y, rig.headAxes.y));
     const hzLen2 = Math.max(1e-4, dot3(rig.headAxes.z, rig.headAxes.z));
@@ -1531,7 +1955,13 @@ export class CatSdfWorkspace {
     const gridA = this.patchGridA;
     const gridB = this.patchGridB;
     gridA.fill(8, 0, cells);
-    if (coatId === 'calico') gridB.fill(8, 0, cells);
+    gridB.fill(8, 0, cells);
+
+    const fishNoseFwd = add3(rig.chest, spineFwd, 21);
+    const fishTailBack = add3(rig.pelvis, spineFwd, -6);
+    const fishSpanVec = sub3(fishNoseFwd, fishTailBack);
+    const fishSpanLen = Math.max(1, len3(fishSpanVec));
+    const fishAxis = norm3(fishSpanVec, spineFwd);
 
     for (let j = 0; j < gh; j++) {
       const py = gy0 + j * step;
@@ -1587,9 +2017,9 @@ export class CatSdfWorkspace {
           const dy = wy - rig.head.y;
           const dz = wz - rig.head.z;
           return {
-            sx: (dx * rig.headAxes.x.x + dy * rig.headAxes.x.y + dz * rig.headAxes.x.z) / (hxLen2 * RIG_SKULL[0]),
-            sy: (dx * rig.headAxes.y.x + dy * rig.headAxes.y.y + dz * rig.headAxes.y.z) / (hyLen2 * RIG_SKULL[1]),
-            sz: (dx * rig.headAxes.z.x + dy * rig.headAxes.z.y + dz * rig.headAxes.z.z) / (hzLen2 * RIG_SKULL[2]),
+            sx: (dx * rig.headAxes.x.x + dy * rig.headAxes.x.y + dz * rig.headAxes.x.z) / (hxLen2 * skullS[0]),
+            sy: (dx * rig.headAxes.y.x + dy * rig.headAxes.y.y + dz * rig.headAxes.y.z) / (hyLen2 * skullS[1]),
+            sz: (dx * rig.headAxes.z.x + dy * rig.headAxes.z.y + dz * rig.headAxes.z.z) / (hzLen2 * skullS[2]),
           };
         };
 
@@ -1629,12 +2059,10 @@ export class CatSdfWorkspace {
           };
         };
 
-        if (coatId === 'tuxedo') {
+        if (species === 'cat' && coatId === 'tuxedo') {
           let whiteSdf = 6;
           if (part === PART_SKULL) {
             const { sx, sy, sz } = evalSkull();
-            // Narrow vertical white bridge rising between eyes, flaring across whisker pads below cheeks,
-            // plus explicit orbital keepout so black mask wraps completely under BOTH olive-green eyes
             const chinCurve = smoothstep(-0.14, -0.44, sy);
             const bridgeW = 0.145 * smoothstep(0.48, 0.02, sy);
             const halfW = mix(bridgeW, 0.80, chinCurve);
@@ -1647,7 +2075,6 @@ export class CatSdfWorkspace {
             if (tNeck > 0) {
               whiteSdf = clamp(Math.max(dorsalOff - 2.8, Math.abs(sideOff) - 10.8), -6, 6);
             } else {
-              // Chest front & throat bib (wider on viewer's-left shoulder to meet white legFR seamlessly)
               const shoulderW = sideOff < 0 ? 15.8 : 10.4;
               const chestDorsalLimit = mix(-3.2, 5.0, smoothstep(0.56, 1.0, tSpine));
               const chestBib = Math.max(
@@ -1655,7 +2082,6 @@ export class CatSdfWorkspace {
                 Math.abs(sideOff) - shoulderW,
                 (0.46 - tSpine) * 18,
               );
-              // Ventral belly strip extending seamlessly back toward hind legs
               const bellyBib = Math.max(
                 dorsalOff + 3.6,
                 Math.abs(sideOff) - 10.0,
@@ -1671,7 +2097,6 @@ export class CatSdfWorkspace {
               (wy - info.lg.paw.y) * info.shinDir.y +
               (wz - info.lg.paw.z) * info.shinDir.z;
             if (li === 1) {
-              // Viewer's left front leg (legFR): mostly white with signature elongated dark forearm spot
               const scx = info.foreMid.x + info.outerDir.x * 2.8;
               const scy = info.foreMid.y + info.outerDir.y * 2.8;
               const scz = info.foreMid.z + info.outerDir.z * 2.8;
@@ -1683,15 +2108,13 @@ export class CatSdfWorkspace {
               const dSpot = Math.hypot(uOut / 2.8, uAlong / 5.0);
               whiteSdf = dSpot < 1 ? (1 - dSpot) * 5.0 : -4.8;
             } else if (li === 0) {
-              // Viewer's right front leg (legFL): black sleeve + crisp white mitten paw
               whiteSdf = clamp(-1.7 - dSock, -5.5, 5.5);
             } else {
-              // Hind legs (legBL, legBR): tall crisp white hind socks
               whiteSdf = clamp(-4.2 - dSock, -5.5, 5.5);
             }
           }
           gridA[c] = whiteSdf;
-        } else if (coatId === 'calico') {
+        } else if (species === 'cat' && coatId === 'calico') {
           let gingerSdf = 6;
           let espressoSdf = 6;
 
@@ -1700,20 +2123,17 @@ export class CatSdfWorkspace {
             gingerSdf = -5.5;
           } else if (part === PART_SKULL) {
             const { sx, sy, sz } = evalSkull();
-            // White vertical forehead blaze & wide muzzle/whisker pads
             const blazeHalf = mix(0.11, 0.16, smoothstep(0.55, 0.04, sy));
             const muzzleOpen = smoothstep(-0.02, -0.22, sy) * smoothstep(-0.22, 0.15, sz);
             const leftCutY = -0.32 + 0.28 * Math.max(0, sz);
             const rightCutY = -0.36 + 0.24 * Math.max(0, sz);
 
-            // Viewer's left cap (sx < -blazeHalf)
             if (sx < 0) {
               const gLeft = Math.max((sx + blazeHalf) * 20, (leftCutY - sy) * 20);
               const eLeft = Math.max((sx + 0.24) * 20, (leftCutY + 0.08 - sy) * 20);
               gingerSdf = Math.min(gingerSdf, gLeft);
               espressoSdf = Math.min(espressoSdf, eLeft);
             } else {
-              // Viewer's right cap (sx > +blazeHalf): espresso ear/crown + warm ginger cheek below!
               const gRight = Math.max((blazeHalf - sx) * 20, (rightCutY - sy) * 20);
               const crownCutY = 0.18 + 0.12 * Math.max(0, sz);
               const eRightTop = Math.max((0.14 - sx) * 20, (crownCutY - sy) * 20);
@@ -1722,13 +2142,11 @@ export class CatSdfWorkspace {
               espressoSdf = Math.min(espressoSdf, Math.min(eRightTop, eBack));
             }
 
-            // Back of skull nape tortoiseshell
             if (sz < -0.22) {
               gingerSdf = Math.min(gingerSdf, Math.max((sz + 0.22) * 20, (-0.42 - sy) * 20));
               espressoSdf = Math.min(espressoSdf, Math.max((sz + 0.30) * 20, (-0.28 - sy) * 20));
             }
 
-            // Cleanly preserve white whisker pads on lower front cheeks
             if (muzzleOpen > 0.15) {
               const keepMuzzle = Math.max((Math.abs(sx) - 0.82) * 20, (sy + 0.06) * 20);
               if (keepMuzzle < 0) {
@@ -1737,7 +2155,6 @@ export class CatSdfWorkspace {
               }
             }
 
-            // Signature small warm ginger spot under viewer's-left side of chin
             const dChin = Math.hypot((sx + 0.17) / 0.22, (sy + 0.68) / 0.24, (sz - 0.62) / 0.38);
             if (dChin < 1.25) {
               gingerSdf = Math.min(gingerSdf, (dChin - 1.0) * 10);
@@ -1745,18 +2162,15 @@ export class CatSdfWorkspace {
           } else if (part === PART_BODY) {
             const { tSpine, tNeck, sideOff, dorsalOff } = evalTorso();
             if (tNeck > 0) {
-              // Keep chest throat crisp cream-white while back nape carries subtle espresso/ginger collar
               gingerSdf = Math.max(2.0 - dorsalOff, (tNeck - 0.65) * 18);
               espressoSdf = Math.max(3.4 - dorsalOff, (tNeck - 0.55) * 18);
             } else {
-              // Viewer's left warm ginger shoulder patch
               const gShoulder = Math.max(
                 sideOff + 2.8,
                 (-9.6 - dorsalOff),
                 (0.40 - tSpine) * 20,
                 (tSpine - 0.90) * 20,
               );
-              // Main dorsal & left-flank espresso saddle with warm ginger halo
               const saddleBellyCut = -5.5 + 3.5 * smoothstep(0.0, 0.65, tSpine);
               const eSaddle = Math.max(
                 (sideOff - 6.5),
@@ -1766,7 +2180,6 @@ export class CatSdfWorkspace {
               );
               const gSaddleHalo = eSaddle - 2.6;
 
-              // Viewer's right hip / rear flank patch (keeps chest/front right shoulder cream-white)
               const gRightHip = Math.max(
                 (4.5 - sideOff),
                 (-5.0 - dorsalOff),
@@ -1791,7 +2204,6 @@ export class CatSdfWorkspace {
               (wy - info.lg.paw.y) * info.shinDir.y +
               (wz - info.lg.paw.z) * info.shinDir.z;
             if (li === 0) {
-              // Viewer's right front white leg: tiny warm ginger + espresso ankle spot above white paw
               const scx = info.ankleSpot.x + info.outerDir.x * 3.1;
               const scy = info.ankleSpot.y + info.outerDir.y * 3.1;
               const scz = info.ankleSpot.z + info.outerDir.z * 3.1;
@@ -1799,11 +2211,9 @@ export class CatSdfWorkspace {
               gingerSdf = (dSpot - 3.3) * 1.6;
               espressoSdf = (dSpot - 2.1) * 1.6;
             } else if (li === 3) {
-              // Viewer's left hind leg: upper thigh matches espresso + ginger saddle, lower ankle/paw stays cream-white
               gingerSdf = dSock + 5.0;
               espressoSdf = dSock + 6.2;
             } else if (li === 2) {
-              // Viewer's right hind leg: cream-white sock/lower leg with high outer hip color
               gingerSdf = dSock + 7.2;
               espressoSdf = dSock + 8.4;
             }
@@ -1824,16 +2234,222 @@ export class CatSdfWorkspace {
 
           gridA[c] = clamp(gingerSdf, -6, 6);
           gridB[c] = clamp(espressoSdf, -6, 6);
+        } else if (species === 'shiba' || species === 'wolf') {
+          let lightSdf = 6;
+          let accSdf = 6;
+          if (part === PART_SKULL) {
+            const { sx, sy, sz } = evalSkull();
+            const cheekFlare = smoothstep(-0.35, -0.05, sz) * smoothstep(0.28, -0.18, sy);
+            const cheekCutY = species === 'shiba' ? 0.08 - 0.12 * Math.abs(sx) : -0.04 - 0.16 * Math.abs(sx);
+            const muzzleLight = Math.max(
+              (sy - cheekCutY) * 18,
+              (0.18 - sz) * 14,
+              (Math.abs(sx) - (0.94 + 0.18 * cheekFlare)) * 18,
+            );
+            lightSdf = Math.min(lightSdf, muzzleLight);
+            if (species === 'shiba') {
+              const browD = Math.min(
+                Math.hypot((sx - 0.36) / 0.13, (sy - 0.34) / 0.10, (sz - 0.65) / 0.42),
+                Math.hypot((sx + 0.36) / 0.13, (sy - 0.34) / 0.10, (sz - 0.65) / 0.42),
+              );
+              if (browD < 1.35) {
+                lightSdf = Math.min(lightSdf, (browD - 1.0) * 10);
+              }
+            }
+          } else if (part === PART_BODY) {
+            const { tSpine, tNeck, dorsalOff, sideOff } = evalTorso();
+            if (tNeck > 0) {
+              lightSdf = Math.max(dorsalOff + 2.5, Math.abs(sideOff) - 10.5);
+            } else {
+              const chestBib = Math.max(dorsalOff + 1.5, (0.70 - tSpine) * 18, Math.abs(sideOff) - 11.2);
+              const bellyStrip = Math.max(dorsalOff + 4.4, Math.abs(sideOff) - 9.8);
+              lightSdf = Math.min(chestBib, bellyStrip);
+            }
+          } else if (part >= PART_LEG_START && part <= PART_LEG_START + 3) {
+            const info = legDirs[part - PART_LEG_START];
+            const dSock =
+              (wx - info.lg.paw.x) * info.shinDir.x +
+              (wy - info.lg.paw.y) * info.shinDir.y +
+              (wz - info.lg.paw.z) * info.shinDir.z;
+            lightSdf = dSock + 1.8;
+          } else if (part === PART_TAIL) {
+            let bestT = 0;
+            let bestD2 = 1e9;
+            for (let k = 0; k < rig.tail.length; k++) {
+              const tp = rig.tail[k];
+              const d2 = (wx - tp.x) * (wx - tp.x) + (wy - tp.y) * (wy - tp.y) + (wz - tp.z) * (wz - tp.z);
+              if (d2 < bestD2) {
+                bestD2 = d2;
+                bestT = k / Math.max(1, rig.tail.length - 1);
+              }
+            }
+            if (bestT > 0.72) lightSdf = -(bestT - 0.72) * 14;
+            if (species === 'wolf' && bestT > 0.45 && bestT < 0.74) accSdf = -2.8;
+          }
+          gridA[c] = clamp(lightSdf, -6, 6);
+          gridB[c] = clamp(accSdf, -6, 6);
+        } else if (species === 'goat') {
+          let lightSdf = 6;
+          let accSdf = 6;
+          if (part === PART_SKULL) {
+            const { sx, sy, sz } = evalSkull();
+            const blaze = Math.max((Math.abs(sx) - 0.24) * 18, (0.35 - sz) * 12, (sy - 0.45) * 14);
+            const snoutLight = Math.max((0.68 - sz) * 16, (sy - 0.08) * 16);
+            lightSdf = Math.min(blaze, snoutLight);
+            if (sy < -0.58 && sz > 0.45) {
+              accSdf = Math.max((sy + 0.52) * 16, (Math.abs(sx) - 0.42) * 16);
+            }
+          } else if (part === PART_BODY) {
+            const { tSpine, dorsalOff, sideOff } = evalTorso();
+            lightSdf = Math.max(dorsalOff + 4.5, Math.abs(sideOff) - 9.0);
+            if (coatId === 'pied') {
+              const saddle = Math.max((0.15 - tSpine) * 16, (tSpine - 0.78) * 16, -2.5 - dorsalOff);
+              accSdf = saddle;
+            }
+          } else if (part >= PART_LEG_START && part <= PART_LEG_START + 3) {
+            const info = legDirs[part - PART_LEG_START];
+            const dHoof =
+              (wx - info.lg.foot.x) * info.shinDir.x +
+              (wy - info.lg.foot.y) * info.shinDir.y +
+              (wz - info.lg.foot.z) * info.shinDir.z;
+            accSdf = -1.6 - dHoof;
+          } else if (part === PART_TAIL) {
+            accSdf = -3.8;
+          }
+          gridA[c] = clamp(lightSdf, -6, 6);
+          gridB[c] = clamp(accSdf, -6, 6);
+        } else if (species === 'sheep') {
+          let woolHiSdf = 6;
+          let bareSdf = 6;
+          if (part === PART_EAR_L || part === PART_EAR_R) {
+            bareSdf = -5.0;
+          } else if (part === PART_SKULL) {
+            const { sx, sy, sz } = evalSkull();
+            // Keep wool topknot crown (top y > 0.46) bright wool; paint smooth forward face & muzzle bare accent
+            const inTopknot = sy > 0.44 && Math.abs(sx) < 0.72 && sz < 0.55;
+            if (inTopknot) {
+              woolHiSdf = -(sy - 0.44) * 16;
+            } else {
+              bareSdf = Math.max((-0.05 - sz) * 18, (sy - 0.52) * 18);
+            }
+          } else if (part >= PART_LEG_START && part <= PART_LEG_START + 3) {
+            const info = legDirs[part - PART_LEG_START];
+            const dLeg =
+              (wx - info.lg.paw.x) * info.shinDir.x +
+              (wy - info.lg.paw.y) * info.shinDir.y +
+              (wz - info.lg.paw.z) * info.shinDir.z;
+            bareSdf = -6.0 - dLeg;
+          }
+          gridA[c] = clamp(woolHiSdf, -6, 6);
+          gridB[c] = clamp(bareSdf, -6, 6);
+        } else if (species === 'cow') {
+          let muzzlePinkSdf = 6;
+          let spotSdf = 6;
+          if (part === PART_SKULL) {
+            const { sx, sy, sz } = evalSkull();
+            // Wide soft cow muzzle lower front
+            muzzlePinkSdf = Math.max((0.68 - sz) * 18, (sy + 0.04) * 18);
+            if (coatId === 'dairy' || coatId === 'strawberry') {
+              const eyePatch = Math.hypot((sx - 0.42) / 0.36, (sy - 0.16) / 0.38, (sz - 0.42) / 0.52);
+              if (eyePatch < 1.35) spotSdf = Math.min(spotSdf, (eyePatch - 1.0) * 12);
+              const leftEarPatch = sx < -0.58 && sz < 0.35 ? -3.2 : 6;
+              spotSdf = Math.min(spotSdf, leftEarPatch);
+            } else if (coatId === 'caramel') {
+              muzzlePinkSdf = Math.min(
+                muzzlePinkSdf,
+                Math.max((Math.abs(sx) - 0.22) * 16, (0.35 - sz) * 14, (sy - 0.52) * 14),
+              );
+            }
+          } else if (part === PART_EAR_L && (coatId === 'dairy' || coatId === 'strawberry')) {
+            spotSdf = -4.2;
+          } else if (part === PART_BODY) {
+            const { tSpine, dorsalOff, sideOff } = evalTorso();
+            if (tSpine < 0.22 && dorsalOff < -8.0 && Math.abs(sideOff) < 8.0) {
+              muzzlePinkSdf = dorsalOff + 8.0;
+            }
+            if (coatId === 'dairy' || coatId === 'strawberry') {
+              const pBack = Math.max((0.36 - tSpine) * 18, (tSpine - 0.78) * 18, (sideOff - 3.5), (-3.0 - dorsalOff));
+              const pHip = Math.max((-0.05 - tSpine) * 18, (tSpine - 0.30) * 18, (3.2 - sideOff), (-2.0 - dorsalOff));
+              const pChest = Math.max((0.68 - tSpine) * 18, (4.5 - Math.abs(sideOff - 8.5)) * -1, (1.0 - dorsalOff));
+              spotSdf = Math.min(pBack, pHip, pChest);
+            }
+          } else if (part === PART_TAIL) {
+            let bestT = 0;
+            let bestD2 = 1e9;
+            for (let k = 0; k < rig.tail.length; k++) {
+              const tp = rig.tail[k];
+              const d2 = (wx - tp.x) * (wx - tp.x) + (wy - tp.y) * (wy - tp.y) + (wz - tp.z) * (wz - tp.z);
+              if (d2 < bestD2) {
+                bestD2 = d2;
+                bestT = k / Math.max(1, rig.tail.length - 1);
+              }
+            }
+            if (bestT > 0.74) spotSdf = -(bestT - 0.74) * 18;
+          } else if (part >= PART_LEG_START && part <= PART_LEG_START + 3) {
+            const info = legDirs[part - PART_LEG_START];
+            const dHoof =
+              (wx - info.lg.foot.x) * info.shinDir.x +
+              (wy - info.lg.foot.y) * info.shinDir.y +
+              (wz - info.lg.foot.z) * info.shinDir.z;
+            spotSdf = -1.8 - dHoof;
+          }
+          gridA[c] = clamp(muzzlePinkSdf, -6, 6);
+          gridB[c] = clamp(spotSdf, -6, 6);
+        } else if (species === 'frog') {
+          let bellySdf = 6;
+          let spotSdf = 6;
+          if (part === PART_SKULL) {
+            const { sy, sz } = evalSkull();
+            if (sy < -0.18 && sz > 0.05) {
+              bellySdf = (sy + 0.18) * 18;
+            }
+          } else if (part === PART_BODY) {
+            const { dorsalOff, sideOff, tSpine } = evalTorso();
+            if (dorsalOff < -2.6 || (tSpine > 0.78 && dorsalOff < 1.5)) {
+              bellySdf = Math.min(dorsalOff + 2.6, Math.abs(sideOff) - 16.5);
+            }
+            if ((coatId === 'dart' || coatId === 'mint' || coatId === 'lily') && dorsalOff > 3.2) {
+              const s1 = Math.hypot((sideOff - 6.0) / 4.2, (tSpine - 0.42) / 0.18);
+              const s2 = Math.hypot((sideOff + 6.8) / 3.8, (tSpine - 0.62) / 0.16);
+              const s3 = Math.hypot((sideOff - 3.2) / 3.4, (tSpine - 0.22) / 0.15);
+              spotSdf = (Math.min(s1, s2, s3) - 1.0) * 6.5;
+            }
+          }
+          gridA[c] = clamp(bellySdf, -6, 6);
+          gridB[c] = clamp(spotSdf, -6, 6);
+        } else if (species === 'clownfish') {
+          const vx = wx - fishTailBack.x;
+          const vy = wy - fishTailBack.y;
+          const vz = wz - fishTailBack.z;
+          const tFish = (vx * fishAxis.x + vy * fishAxis.y + vz * fishAxis.z) / fishSpanLen;
+          const ox = wx - lerp3(fishTailBack, fishNoseFwd, clamp(tFish, 0, 1)).x;
+          const oy = wy - lerp3(fishTailBack, fishNoseFwd, clamp(tFish, 0, 1)).y;
+          const oz = wz - lerp3(fishTailBack, fishNoseFwd, clamp(tFish, 0, 1)).z;
+          const dorsalDist = ox * torsoUp.x + oy * torsoUp.y + oz * torsoUp.z;
+
+          // Classic 3 clownfish vertical white bands: head cheek, mid saddle (with slight bulge), tail peduncle
+          const cheekBand = Math.abs(tFish - 0.78) - 0.056;
+          const midBulge = Math.max(0, 1 - Math.abs(dorsalDist) / 14) * 0.032;
+          const midBand = Math.abs(tFish - (0.45 + midBulge)) - 0.088;
+          const tailBand = Math.abs(tFish - 0.05) - 0.064;
+          let bandSdf = Math.min(cheekBand, midBand, tailBand) * 44;
+          // Exclude white bands from pectoral side fins & upper dorsal crests
+          if (part === PART_EAR_L || part === PART_EAR_R) {
+            bandSdf = 6;
+          }
+          const rimSdf = Math.min(bandSdf - 2.1, (dorsalDist > 15.5 || dorsalDist < -12.5 ? -2.4 : 6));
+          gridA[c] = clamp(bandSdf, -6, 6);
+          gridB[c] = clamp(rimSdf, -6, 6);
         }
       }
     }
 
-    if (coatId === 'tuxedo') {
+    if (species === 'cat' && coatId === 'tuxedo') {
       this.boxSmoothGrid(gridA, 1);
       ctx.fillStyle = '#f8f9fa';
       this.traceSmoothLoops(ctx, this.extractContours(gridA, 0, 5));
       ctx.fill();
-    } else if (coatId === 'calico') {
+    } else if (species === 'cat' && coatId === 'calico') {
       this.boxSmoothGrid(gridA, 1);
       this.boxSmoothGrid(gridB, 1);
       ctx.fillStyle = '#d58b42';
@@ -1842,6 +2458,117 @@ export class CatSdfWorkspace {
       ctx.fillStyle = '#31241c';
       this.traceSmoothLoops(ctx, this.extractContours(gridB, 0, 5));
       ctx.fill();
+    } else if (species === 'clownfish') {
+      this.boxSmoothGrid(gridB, 1);
+      this.boxSmoothGrid(gridA, 1);
+      if (palette.finRim) {
+        ctx.fillStyle = palette.finRim;
+        this.traceSmoothLoops(ctx, this.extractContours(gridB, 0, 4));
+        ctx.fill();
+      }
+      if (palette.light) {
+        ctx.fillStyle = palette.light;
+        this.traceSmoothLoops(ctx, this.extractContours(gridA, 0, 4));
+        ctx.fill();
+      }
+    } else if (species === 'sheep') {
+      this.boxSmoothGrid(gridB, 1);
+      if (palette.accent) {
+        ctx.fillStyle = palette.accent;
+        this.traceSmoothLoops(ctx, this.extractContours(gridB, 0, 4));
+        ctx.fill();
+      }
+      if (palette.light) {
+        this.boxSmoothGrid(gridA, 1);
+        ctx.fillStyle = palette.light;
+        this.traceSmoothLoops(ctx, this.extractContours(gridA, 0, 4));
+        ctx.fill();
+      }
+    } else {
+      this.boxSmoothGrid(gridA, 1);
+      this.boxSmoothGrid(gridB, 1);
+      if (palette.accent && species !== 'frog') {
+        ctx.fillStyle = palette.accent;
+        this.traceSmoothLoops(ctx, this.extractContours(gridB, 0, 4));
+        ctx.fill();
+      }
+      const lightFill = species === 'frog' && (pose.throatPuff ?? 0) > 0.25 && palette.vocalSac
+        ? palette.vocalSac
+        : palette.light;
+      if (lightFill) {
+        ctx.fillStyle = lightFill;
+        this.traceSmoothLoops(ctx, this.extractContours(gridA, 0, 4));
+        ctx.fill();
+      }
+      if (species === 'frog' && palette.accent) {
+        ctx.fillStyle = palette.accent;
+        this.traceSmoothLoops(ctx, this.extractContours(gridB, 0, 4));
+        ctx.fill();
+      }
+    }
+
+    // Crisp vector horns for goat / cow inside silhouette clip
+    this.drawProjectedHorns(ctx, rig, palette);
+
+    // Inner pink ears on pointed & side ears (preserved for all mammal species with earInner)
+    if (palette.earInner && (rig.spec.ear.style.startsWith('pointed-') || rig.spec.ear.style.startsWith('side-'))) {
+      const fwdNorm = norm3(rig.headAxes.z, v3(0, 0, 1));
+      if (fwdNorm.y * CAT_SIN_EL + fwdNorm.z * CAT_COS_EL > 0.12) {
+        if (rig.spec.ear.style.startsWith('pointed-')) {
+          for (const [partBit, earSide, earPose] of [
+            [PART_EAR_L, 1, pose.earL],
+            [PART_EAR_R, -1, pose.earR],
+          ] as const) {
+            const earH = rig.spec.ear.height;
+            const slBot = computeEarSlice(earSide, earPose, earH * 0.76, rig.spec.ear);
+            const slMid = computeEarSlice(earSide, earPose, earH * 0.44, rig.spec.ear);
+            const slTop = computeEarSlice(earSide, earPose, earH * 0.20, rig.spec.ear);
+            const innerInX = slBot.hw * 0.48 * -earSide;
+            const p0 = rig.headPoint(slBot.x + innerInX * 0.35, slBot.y + 1.5, slBot.z + slBot.th * 0.45);
+            const p1 = rig.headPoint(slBot.x - innerInX * 0.45, slBot.y + 1.2, slBot.z + slBot.th * 0.42);
+            const p2 = rig.headPoint(slMid.x - slMid.hw * 0.32 * earSide, slMid.y, slMid.z + slMid.th * 0.46);
+            const p3 = rig.headPoint(slTop.x, slTop.y, slTop.z + slTop.th * 0.36);
+            const p4 = rig.headPoint(slMid.x + slMid.hw * 0.22 * earSide, slMid.y, slMid.z + slMid.th * 0.46);
+            const midScr = projectIsoPoint(lerp3(p0, p3, 0.45));
+            const earMask = (1 << PART_SKULL) | (1 << PART_EAR_L) | (1 << PART_EAR_R);
+            if (this.depthAt(midScr.x, midScr.y, earMask | (1 << partBit)) <= midScr.depth + 1.5) {
+              const q0 = projectIsoPoint(p0);
+              const q1 = projectIsoPoint(p1);
+              const q2 = projectIsoPoint(p2);
+              const q3 = projectIsoPoint(p3);
+              const q4 = projectIsoPoint(p4);
+              ctx.fillStyle = palette.earInner;
+              ctx.beginPath();
+              ctx.moveTo(q0.x, q0.y);
+              ctx.quadraticCurveTo(q1.x, q1.y, q2.x, q2.y);
+              ctx.quadraticCurveTo(q3.x, q3.y, q4.x, q4.y);
+              ctx.closePath();
+              ctx.fill();
+            }
+          }
+        } else {
+          for (const [partBit, anchor] of [
+            [PART_EAR_L, rig.earL],
+            [PART_EAR_R, rig.earR],
+          ] as const) {
+            const p0 = lerp3(anchor.base, anchor.tip, 0.24);
+            const p1 = lerp3(anchor.base, anchor.tip, 0.78);
+            const midScr = projectIsoPoint(lerp3(p0, p1, 0.5));
+            const earMask = (1 << PART_SKULL) | (1 << PART_EAR_L) | (1 << PART_EAR_R);
+            if (this.depthAt(midScr.x, midScr.y, earMask | (1 << partBit)) <= midScr.depth + 2.0) {
+              const q0 = projectIsoPoint(add3(p0, rig.headAxes.y, -1.2));
+              const q1 = projectIsoPoint(add3(p1, rig.headAxes.y, -0.8));
+              ctx.strokeStyle = palette.earInner;
+              ctx.lineWidth = 3.0;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(q0.x, q0.y);
+              ctx.lineTo(q1.x, q1.y);
+              ctx.stroke();
+            }
+          }
+        }
+      }
     }
   }
 
@@ -1851,6 +2578,7 @@ export class CatSdfWorkspace {
     palette: CatPalette,
     drawScale: number,
     coatId: CursorPetCoat,
+    speciesId: CursorPetSpecies = 'cat',
   ) {
     const minRimW = Math.max(0.85, 1 / Math.max(0.25, drawScale));
     const lightRibbons: number[][] = [];
@@ -1866,9 +2594,9 @@ export class CatSdfWorkspace {
         : rk === 2
           ? selfBit | (1 << PART_EAR_L) | (1 << PART_EAR_R)
           : selfBit | (1 << PART_SKULL);
-      const sepMin = rk === 3 ? 5 : rk === 2 ? 0.8 : 0.6;
-      const sepMax = rk === 3 ? 14 : rk === 2 ? 5 : 3.6;
-      const earTipScreen = rk === 3
+      const sepMin = rk === 3 ? (rig.spec.ear.style.startsWith('pointed-') ? 5 : 2.2) : rk === 2 ? 0.8 : 0.6;
+      const sepMax = rk === 3 ? (rig.spec.ear.style.startsWith('pointed-') ? 14 : 9) : rk === 2 ? 5 : 3.6;
+      const earTipScreen = rk === 3 && rig.spec.ear.style.startsWith('pointed-')
         ? projectIsoPoint(rg.part === PART_EAR_L ? rig.earL.tip : rig.earR.tip)
         : null;
 
@@ -1979,7 +2707,7 @@ export class CatSdfWorkspace {
             const midP = (zeroStart + ((k + m) >> 1)) % n;
             const useLight =
               palette.rimLight !== null &&
-              this.isLightSurfaceAt(poly[midP * 2], poly[midP * 2 + 1], coatId);
+              this.isLightSurfaceAt(poly[midP * 2], poly[midP * 2 + 1], coatId, speciesId);
             if (useLight) {
               const ribbon: number[] = [];
               for (let u = k; u < m; u++) {
@@ -2188,6 +2916,10 @@ export class CatSdfWorkspace {
   }
 
   private renderFace(ctx: CanvasRenderingContext2D, rig: ResolvedCatRigData, pose: CatRigPose, palette: CatPalette, drawScale: number) {
+    const spec = rig.spec;
+    const isCat = spec.id === 'cat';
+    const skullS = spec.skullScale;
+    const eyeSpec = spec.eye;
     const minW = Math.max(0.95 / Math.max(0.3, drawScale), 0.7);
     const makeSurfaceDecal = (az: number, el: number) => {
       const ca = Math.cos(az);
@@ -2196,14 +2928,14 @@ export class CatSdfWorkspace {
       const se = Math.sin(el);
       const baseDir = v3(sa * ce, se, ca * ce);
       const invLen = 1 / Math.sqrt(
-        (baseDir.x / RIG_SKULL[0]) ** 2 +
-        (baseDir.y / RIG_SKULL[1]) ** 2 +
-        (baseDir.z / RIG_SKULL[2]) ** 2,
+        (baseDir.x / skullS[0]) ** 2 +
+        (baseDir.y / skullS[1]) ** 2 +
+        (baseDir.z / skullS[2]) ** 2,
       );
       const px = baseDir.x * invLen;
       const py = baseDir.y * invLen;
       const pz = baseDir.z * invLen;
-      const normL = norm3(v3(px / (RIG_SKULL[0] * RIG_SKULL[0]), py / (RIG_SKULL[1] * RIG_SKULL[1]), pz / (RIG_SKULL[2] * RIG_SKULL[2])), baseDir);
+      const normL = norm3(v3(px / (skullS[0] * skullS[0]), py / (skullS[1] * skullS[1]), pz / (skullS[2] * skullS[2])), baseDir);
       const tangU = norm3(v3(normL.z, 0, -normL.x), v3(1, 0, 0));
       const tangV = cross3(normL, tangU);
 
@@ -2212,16 +2944,16 @@ export class CatSdfWorkspace {
         let qy = py + tangU.y * u + tangV.y * v;
         let qz = pz + tangU.z * u + tangV.z * v;
         const proj = 1 / Math.sqrt(
-          (qx / RIG_SKULL[0]) ** 2 +
-          (qy / RIG_SKULL[1]) ** 2 +
-          (qz / RIG_SKULL[2]) ** 2,
+          (qx / skullS[0]) ** 2 +
+          (qy / skullS[1]) ** 2 +
+          (qz / skullS[2]) ** 2,
         );
         qx *= proj;
         qy *= proj;
         qz *= proj;
-        const gx = qx / (RIG_SKULL[0] * RIG_SKULL[0]);
-        const gy = qy / (RIG_SKULL[1] * RIG_SKULL[1]);
-        const gz = qz / (RIG_SKULL[2] * RIG_SKULL[2]);
+        const gx = qx / (skullS[0] * skullS[0]);
+        const gy = qy / (skullS[1] * skullS[1]);
+        const gz = qz / (skullS[2] * skullS[2]);
         const gMag = Math.hypot(gx, gy, gz) || 1;
         const wy = rig.headAxes.x.y * gx + rig.headAxes.y.y * gy + rig.headAxes.z.y * gz;
         const wz = rig.headAxes.x.z * gx + rig.headAxes.y.z * gy + rig.headAxes.z.z * gz;
@@ -2233,6 +2965,25 @@ export class CatSdfWorkspace {
           y: scr.y,
           facing,
           ok: facing > 0.06 && this.depthAt(scr.x, scr.y, 1 << PART_SKULL) < scr.depth + 0.3,
+        };
+      };
+    };
+
+    const makePointDecal = (centerWorld: Vec3, rad: number, ignoreMask: number) => {
+      const fwdN = norm3(rig.headAxes.z, v3(0, 0, 1));
+      const rightN = norm3(rig.headAxes.x, v3(1, 0, 0));
+      const upN = norm3(rig.headAxes.y, v3(0, 1, 0));
+      return (u: number, v: number) => {
+        const ptL = add3(add3(fwdN, rightN, u / Math.max(2, rad)), upN, v / Math.max(2, rad));
+        const dirW = norm3(ptL, fwdN);
+        const wp = add3(centerWorld, dirW, rad);
+        const scr = projectIsoPoint(wp);
+        const facing = (dirW.y * CAT_SIN_EL + dirW.z * CAT_COS_EL) / 0.8;
+        return {
+          x: scr.x,
+          y: scr.y,
+          facing,
+          ok: facing > 0.04 && this.depthAt(scr.x, scr.y, ignoreMask) < scr.depth + 0.6,
         };
       };
     };
@@ -2282,10 +3033,16 @@ export class CatSdfWorkspace {
     const dizzy = clamp(pose.eyes.dizzy, 0, 1);
 
     for (const side of [1, -1] as const) {
-      const decal = makeSurfaceDecal(
-        side * RIG_EYE_AZ + clamp(pose.eyes.lookX, -1, 1) * 0.09,
-        RIG_EYE_EL + clamp(pose.eyes.lookY, -1, 1) * 0.09,
-      );
+      const decal = spec.id === 'frog' && rig.eyeDomes
+        ? makePointDecal(
+            side > 0 ? rig.eyeDomes.left : rig.eyeDomes.right,
+            rig.eyeDomes.radius * 0.96,
+            (1 << PART_SKULL) | (1 << PART_EAR_L) | (1 << PART_EAR_R),
+          )
+        : makeSurfaceDecal(
+            side * eyeSpec.az + clamp(pose.eyes.lookX, -1, 1) * 0.09,
+            eyeSpec.el + clamp(pose.eyes.lookY, -1, 1) * 0.09,
+          );
       const center = decal(0, 0);
       const fade = smoothstep(0.08, 0.26, center.facing);
       if (fade <= 0) continue;
@@ -2294,19 +3051,19 @@ export class CatSdfWorkspace {
       if (dizzy > 0.5) {
         const pts: DecalPt[] = [];
         const steps = 30;
-        const r = RIG_EYE_R + 0.5;
+        const r = eyeSpec.r + 0.5;
         for (let k = 0; k <= steps; k++) {
           const t = k / steps;
           const ang = t * TAU * 2.15 + pose.eyes.phase * side;
           const rad = r * (0.06 + 0.94 * t);
           pts.push(decal(Math.cos(ang) * rad * side, Math.sin(ang) * rad));
         }
-        strokeDecal(pts, false, RIG_EYE_W * 0.92);
+        strokeDecal(pts, false, eyeSpec.w * 0.92);
         continue;
       }
 
       const blinkMix = Math.max(happy, 1 - smoothstep(0.3, 0.55, open));
-      const rScale = RIG_EYE_R * mix(1, 0.75, dizzy * 2);
+      const rScale = eyeSpec.r * mix(1, 0.75, dizzy * 2);
       const clOpen = Math.min(open, 1);
       let topS = clOpen > 0.12 ? mix(0.3, 1, (clOpen - 0.12) / 0.88) : mix(-0.5, 0.3, clOpen / 0.12);
       let botS = mix(-0.5, -1, Math.min(1, clOpen / 0.3));
@@ -2331,64 +3088,134 @@ export class CatSdfWorkspace {
         );
       }
 
-      if (palette.pupil && blinkMix <= 0.5) {
+      if (isCat) {
+        if (palette.pupil && blinkMix <= 0.5) {
+          const vis = pts.filter((p) => p.ok);
+          if (vis.length > 5) {
+            ctx.fillStyle = palette.pupil;
+            ctx.beginPath();
+            vis.forEach((p, idx) => (idx ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+        if (palette.pupil && palette.nose && blinkMix <= 0.45) {
+          ctx.strokeStyle = palette.pupil;
+          strokeDecal(pts, true, eyeSpec.w * 1.55);
+        }
+        ctx.strokeStyle = palette.eye;
+        strokeDecal(pts, true, eyeSpec.w * (palette.nose ? 1.2 : 1) * mix(1, 1.12, happy));
+        if (blinkMix <= 0.45 && center.ok) {
+          ctx.fillStyle = palette.pupil ? 'rgba(255,255,255,0.88)' : palette.eye;
+          ctx.beginPath();
+          ctx.arc(center.x - 1.1, center.y - 1.2, palette.pupil ? 1.15 : 0.75, 0, TAU);
+          if (palette.pupil) ctx.fill();
+        }
+      } else {
+        // Non-cat species: crisp sclera/iris fill + dark pupil (or gentle horizontal slit for goat/sheep) + glossy highlight
         const vis = pts.filter((p) => p.ok);
-        if (vis.length > 5) {
-          ctx.fillStyle = palette.pupil;
+        if (blinkMix <= 0.5 && vis.length > 5) {
+          ctx.fillStyle = palette.eye;
           ctx.beginPath();
           vis.forEach((p, idx) => (idx ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
           ctx.closePath();
           ctx.fill();
+
+          if (palette.pupil) {
+            const pPts: DecalPt[] = [];
+            const pRx = eyeSpec.horizontalPupil ? rScale * 0.72 : rScale * 0.62;
+            const pRy = eyeSpec.horizontalPupil ? rScale * 0.42 : rScale * 0.66;
+            for (let k = 0; k < 18; k++) {
+              const ang = (k / 18) * TAU;
+              pPts.push(decal(Math.cos(ang) * pRx, eyeY + Math.sin(ang) * pRy));
+            }
+            const visP = pPts.filter((p) => p.ok);
+            if (visP.length > 4) {
+              ctx.fillStyle = palette.pupil;
+              ctx.beginPath();
+              visP.forEach((p, idx) => (idx ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+              ctx.closePath();
+              ctx.fill();
+            }
+            ctx.strokeStyle = palette.pupil;
+            strokeDecal(pts, true, eyeSpec.w * 0.92);
+          }
+          if (center.ok) {
+            ctx.fillStyle = 'rgba(255,255,255,0.92)';
+            ctx.beginPath();
+            ctx.arc(center.x - 1.1, center.y - 1.3, 1.25, 0, TAU);
+            ctx.fill();
+          }
+        } else {
+          ctx.strokeStyle = palette.pupil ?? palette.eye;
+          strokeDecal(pts, false, eyeSpec.w * 1.15);
         }
-      }
-      if (palette.pupil && palette.nose && blinkMix <= 0.45) {
-        ctx.strokeStyle = palette.pupil;
-        strokeDecal(pts, true, RIG_EYE_W * 1.55);
-      }
-      ctx.strokeStyle = palette.eye;
-      strokeDecal(pts, true, RIG_EYE_W * (palette.nose ? 1.2 : 1) * mix(1, 1.12, happy));
-      // Add crisp subtle arc call to guarantee circular pupil highlight on coat accents
-      if (blinkMix <= 0.45 && center.ok) {
-        ctx.fillStyle = palette.pupil ? 'rgba(255,255,255,0.88)' : palette.eye;
-        ctx.beginPath();
-        ctx.arc(center.x - 1.1, center.y - 1.2, palette.pupil ? 1.15 : 0.75, 0, TAU);
-        if (palette.pupil) ctx.fill();
       }
     }
 
-    // Pink nose leather (Tuxedo & Calico) centered below eyes on upper whisker pads
-    if (palette.nose) {
-      const nDecal = makeSurfaceDecal(0, -0.15);
-      const nCenter = nDecal(0, 0);
-      if (nCenter.facing > 0.08 && nCenter.ok) {
-        const noseShape: ReadonlyArray<readonly [number, number]> = [
-          [0, 1.25],
-          [2.35, 1.05],
-          [2.65, 0.20],
-          [1.35, -0.95],
-          [0, -1.55],
-          [-1.35, -0.95],
-          [-2.65, 0.20],
-          [-2.35, 1.05],
-        ];
-        const okNose = noseShape.map(([u, v]) => nDecal(u, v)).filter((p) => p.ok);
-        if (okNose.length >= 4) {
-          ctx.fillStyle = palette.nose;
+    // Soft rosy pastel cheek blush (frog, sheep, goat, shiba, cow, clownfish)
+    if (palette.cheekBlush) {
+      ctx.fillStyle = palette.cheekBlush;
+      for (const side of [1, -1] as const) {
+        const cDecal = makeSurfaceDecal(side * (eyeSpec.az + 0.14), spec.id === 'frog' ? -0.14 : eyeSpec.el - 0.34);
+        const cCenter = cDecal(0, 0);
+        if (cCenter.facing > 0.12 && cCenter.ok) {
           ctx.beginPath();
-          okNose.forEach((p, idx) => (idx ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-          ctx.closePath();
+          ctx.ellipse(cCenter.x, cCenter.y, 3.1, 1.9, 0, 0, TAU);
           ctx.fill();
         }
       }
     }
 
-    // Open mouth when meowing
+    // Nose (cat sits on skull; snouted species project onto front of snout tip)
+    if (palette.nose) {
+      const nDecal = rig.snoutTip
+        ? makePointDecal(rig.snoutTip, spec.snout.r1 * 0.92, 1 << PART_SKULL)
+        : makeSurfaceDecal(0, spec.nose.el);
+      const nCenter = nDecal(0, 0);
+      if (nCenter.facing > 0.08 && nCenter.ok) {
+        if (spec.nose.wideCow) {
+          ctx.fillStyle = palette.nose;
+          for (const ns of [-1, 1] as const) {
+            const np = nDecal(ns * 3.1, 0.4);
+            if (np.ok) {
+              ctx.beginPath();
+              ctx.ellipse(np.x, np.y, 1.5, 1.05, ns * 0.25, 0, TAU);
+              ctx.fill();
+            }
+          }
+        } else {
+          const noseShape: ReadonlyArray<readonly [number, number]> = [
+            [0, 1.25],
+            [2.35, 1.05],
+            [2.65, 0.20],
+            [1.35, -0.95],
+            [0, -1.55],
+            [-1.35, -0.95],
+            [-2.65, 0.20],
+            [-2.35, 1.05],
+          ];
+          const okNose = noseShape.map(([u, v]) => nDecal(u, v)).filter((p) => p.ok);
+          if (okNose.length >= 4) {
+            ctx.fillStyle = palette.nose;
+            ctx.beginPath();
+            okNose.forEach((p, idx) => (idx ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+      }
+    }
+
+    // Mouth / Frog Wide Smile / Calling Open Mouth
     const mOpen = clamp(pose.mouth.open, 0, 1.15);
+    const mDecal = rig.snoutTip
+      ? makePointDecal(add3(rig.snoutTip, rig.headAxes.y, -2.8), spec.snout.r1 * 0.85, 1 << PART_SKULL)
+      : makeSurfaceDecal(0, spec.mouth.el);
+    const mCenter = mDecal(0, 0);
     if (mOpen > 0.04) {
-      const mDecal = makeSurfaceDecal(0, -0.3);
-      const mCenter = mDecal(0, 0);
       if (mCenter.facing > 0.06) {
-        const rx = mix(2.8, 7.6, Math.sqrt(Math.min(1, mOpen)));
+        const rx = mix(2.8, 7.6, Math.sqrt(Math.min(1, mOpen))) * spec.mouth.smileWidth;
         const ry = 12 * mOpen;
         const mPts: DecalPt[] = [];
         for (let k = 0; k < 20; k++) {
@@ -2405,6 +3232,15 @@ export class CatSdfWorkspace {
           ctx.fill();
         }
       }
+    } else if (!isCat && mCenter.facing > 0.10) {
+      const wHalf = 4.6 * spec.mouth.smileWidth;
+      const smilePts: DecalPt[] = [];
+      for (let k = -4; k <= 4; k++) {
+        const t = k / 4;
+        smilePts.push(mDecal(t * wHalf, t * t * 1.4 - 0.4));
+      }
+      ctx.strokeStyle = palette.rim;
+      strokeDecal(smilePts, false, 1.15);
     }
 
     ctx.restore();
@@ -2418,9 +3254,10 @@ export class CatSdfWorkspace {
     pose: CatRigPose,
     coatId: CursorPetCoat,
     extras: CatRenderExtras,
+    speciesId: CursorPetSpecies = 'cat',
   ): Vec3 {
-    const palette = resolveFluidCatPalette(coatId, rc);
-    const rig = solveCatRig(pose);
+    const palette = resolveFluidCatPalette(coatId, rc, speciesId);
+    const rig = solveCatRig(pose, speciesId);
     this.buildBlobs(rig, pose);
 
     const ctx = rc.ctx;
@@ -2489,54 +3326,19 @@ export class CatSdfWorkspace {
     this.traceSmoothLoops(ctx, this.extractContours(this.mergedGrid, RIG_OUTLINE, 6));
     ctx.fill();
 
-    // 5. Solid Continuous Fur Fill
+    // 5. Solid Continuous Coat Base Fill
     const furContours = this.extractContours(this.mergedGrid, 0, 1);
     ctx.fillStyle = palette.fur;
     this.traceSmoothLoops(ctx, furContours);
     ctx.fill();
 
-    // 6. Clipped Coat Markings (Tuxedo / Calico / Orange / Accent)
-    if (coatId === 'tuxedo' || coatId === 'calico') {
+    // 6. Clipped Coat Markings / Pattern / Horns / Stripes / Clownfish Bands
+    if (speciesId !== 'cat' || coatId === 'tuxedo' || coatId === 'calico') {
       ctx.save();
       if (typeof ctx.clip === 'function') {
         ctx.clip();
       }
-      this.renderCoatMarkings(ctx, rig, coatId);
-      if (palette.earInner) {
-        const fwdNorm = norm3(rig.headAxes.z, v3(0, 0, 1));
-        if (fwdNorm.y * CAT_SIN_EL + fwdNorm.z * CAT_COS_EL > 0.16) {
-          for (const [partBit, earSide, earPose] of [
-            [PART_EAR_L, 1, pose.earL],
-            [PART_EAR_R, -1, pose.earR],
-          ] as const) {
-            const slBot = computeEarSlice(earSide, earPose, 19);
-            const slMid = computeEarSlice(earSide, earPose, 11);
-            const slTop = computeEarSlice(earSide, earPose, 5);
-            const innerInX = slBot.hw * 0.48 * -earSide;
-            const p0 = rig.headPoint(slBot.x + innerInX * 0.35, slBot.y + 1.5, slBot.z + slBot.th * 0.45);
-            const p1 = rig.headPoint(slBot.x - innerInX * 0.45, slBot.y + 1.2, slBot.z + slBot.th * 0.42);
-            const p2 = rig.headPoint(slMid.x - slMid.hw * 0.32 * earSide, slMid.y, slMid.z + slMid.th * 0.46);
-            const p3 = rig.headPoint(slTop.x, slTop.y, slTop.z + slTop.th * 0.36);
-            const p4 = rig.headPoint(slMid.x + slMid.hw * 0.22 * earSide, slMid.y, slMid.z + slMid.th * 0.46);
-            const midScr = projectIsoPoint(lerp3(p0, p3, 0.45));
-            const earMask = (1 << PART_SKULL) | (1 << PART_EAR_L) | (1 << PART_EAR_R);
-            if (this.depthAt(midScr.x, midScr.y, earMask | (1 << partBit)) <= midScr.depth + 1.5) {
-              const q0 = projectIsoPoint(p0);
-              const q1 = projectIsoPoint(p1);
-              const q2 = projectIsoPoint(p2);
-              const q3 = projectIsoPoint(p3);
-              const q4 = projectIsoPoint(p4);
-              ctx.fillStyle = palette.earInner;
-              ctx.beginPath();
-              ctx.moveTo(q0.x, q0.y);
-              ctx.quadraticCurveTo(q1.x, q1.y, q2.x, q2.y);
-              ctx.quadraticCurveTo(q3.x, q3.y, q4.x, q4.y);
-              ctx.closePath();
-              ctx.fill();
-            }
-          }
-        }
-      }
+      this.renderSpeciesMarkings(ctx, rig, pose, coatId, palette);
       ctx.restore();
     } else if (palette.stripe) {
       ctx.save();
@@ -2547,9 +3349,9 @@ export class CatSdfWorkspace {
       ctx.restore();
     }
 
-    // 7. 3D Projected Ringed Eyes + Nose + Mouth + Subtle Depth Overlap Rim
+    // 7. 3D Projected Eyes + Nose + Mouth + Subtle Depth Overlap Rim
     this.renderFace(ctx, rig, pose, palette, rigScale);
-    this.renderInteriorRims(ctx, rig, palette, rigScale, coatId);
+    this.renderInteriorRims(ctx, rig, palette, rigScale, coatId, speciesId);
 
     // 8. World/Screen Interaction & Motion FX anchored in Rig Space
     const waistScr = projectIsoPoint(rig.mid);
@@ -2594,8 +3396,9 @@ export class CatSdfWorkspace {
       ctx.restore();
     }
 
-    // Playful "MEOW!" Comic Thought Bubble cleanly above ears with generous text padding
+    // Playful Speech Comic Thought Bubble cleanly above head/ears with dynamic label width
     if (extras.meowMix > 0.12) {
+      const speechLabel = rig.spec.speechLabel;
       const headScr = projectIsoPoint(rig.head);
       const earLT = projectIsoPoint(rig.earL.tip);
       const earRT = projectIsoPoint(rig.earR.tip);
@@ -2605,8 +3408,8 @@ export class CatSdfWorkspace {
       ctx.save();
       ctx.globalAlpha = clamp(extras.meowMix * 1.15, 0, 1) * Math.max(0.85, rc.alphaFactor);
       ctx.font = `800 ${fontSize}px ui-sans-serif, system-ui, sans-serif`;
-      const measuredW = typeof ctx.measureText === 'function' ? ctx.measureText('MEOW!').width : 0;
-      const pillRx = Math.max(46 * pop, (measuredW > 0 ? measuredW * 0.5 : 32 * pop) + 14 * pop);
+      const measuredW = typeof ctx.measureText === 'function' ? ctx.measureText(speechLabel).width : 0;
+      const pillRx = Math.max(46 * pop, (measuredW > 0 ? measuredW * 0.5 : speechLabel.length * 5.6 * pop) + 14 * pop);
       const pillRy = 14.5 * pop;
 
       const viewMinX = (8 - x) / rigScale + pillRx;
@@ -2632,7 +3435,7 @@ export class CatSdfWorkspace {
       ctx.fill();
       ctx.stroke();
 
-      // Superellipse cloud pill (taller corners than pure ellipse so 'M' and '!' never kiss the border)
+      // Superellipse cloud pill (taller corners than pure ellipse so letters never kiss border)
       ctx.beginPath();
       const segs = 40;
       for (let i = 0; i < segs; i++) {
@@ -2651,7 +3454,7 @@ export class CatSdfWorkspace {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#18181b';
-      ctx.fillText('MEOW!', bx, by + 0.6);
+      ctx.fillText(speechLabel, bx, by + 0.6);
       ctx.restore();
     }
 

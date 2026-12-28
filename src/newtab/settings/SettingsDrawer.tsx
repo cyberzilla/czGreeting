@@ -32,6 +32,7 @@ import type {
   BackgroundRotation,
   CursorEffectStyle,
   CursorPetCoat,
+  CursorPetSpecies,
   CursorSettings,
   CursorSvgPreset,
   FontPresetId,
@@ -40,11 +41,13 @@ import type {
   UnsplashCollection,
 } from '../../core/types';
 import {
-  CURSOR_PET_COATS,
+  CURSOR_PET_SPECIES,
   CURSOR_STYLE_OPTIONS,
   CURSOR_SVG_PRESETS,
   buildCursorSvgAsset,
+  getPetCoatsForSpecies,
   resolveCursorColor,
+  resolvePetCoatForSpecies,
 } from '../effects/cursorStyles';
 import { BACKGROUND_PRESETS } from '../backgrounds/presets';
 import type { QuickLink } from '../quickLinks';
@@ -699,26 +702,60 @@ export function SettingsDrawer({
                       </div>
                     )}
 
-                    {effectiveCursor.style === 'cat-companion' && (
-                      <label className="cz-setting-row">
-                        <span>{t(loc, 'settings.cursorPetCoat')}</span>
-                        <select
-                          value={effectiveCursor.petCoat ?? 'black'}
-                          onChange={(e) =>
-                            patchCursor((c) => ({
-                              ...c,
-                              petCoat: e.target.value as CursorPetCoat,
-                            }))
-                          }
-                        >
-                          {CURSOR_PET_COATS.map((coatId) => (
-                            <option key={coatId} value={coatId}>
-                              {t(loc, `settings.cursorCoat.${coatId}`)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
+                    {effectiveCursor.style === 'cat-companion' && (() => {
+                      const activeSpecies = effectiveCursor.petSpecies ?? 'cat';
+                      const availableCoats = getPetCoatsForSpecies(activeSpecies);
+                      const activeCoat = resolvePetCoatForSpecies(activeSpecies, effectiveCursor.petCoat);
+                      return (
+                        <>
+                          <label className="cz-setting-row">
+                            <span>{t(loc, 'settings.cursorPetSpecies')}</span>
+                            <select
+                              value={activeSpecies}
+                              onChange={(e) => {
+                                const nextSpecies = e.target.value as CursorPetSpecies;
+                                patchCursor((c) => ({
+                                  ...c,
+                                  petSpecies: nextSpecies,
+                                  petCoat: resolvePetCoatForSpecies(nextSpecies, c.petCoat),
+                                }));
+                              }}
+                            >
+                              {CURSOR_PET_SPECIES.map((speciesId) => (
+                                <option key={speciesId} value={speciesId}>
+                                  {t(loc, `settings.cursorSpecies.${speciesId}`)}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="cz-setting-row">
+                            <span>
+                              {t(
+                                loc,
+                                activeSpecies === 'cat'
+                                  ? 'settings.cursorPetCoatCat'
+                                  : 'settings.cursorPetCoat',
+                              )}
+                            </span>
+                            <select
+                              value={activeCoat}
+                              onChange={(e) =>
+                                patchCursor((c) => ({
+                                  ...c,
+                                  petCoat: e.target.value as CursorPetCoat,
+                                }))
+                              }
+                            >
+                              {availableCoats.map((coatId) => (
+                                <option key={coatId} value={coatId}>
+                                  {t(loc, `settings.cursorCoat.${coatId}`)}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </>
+                      );
+                    })()}
 
                     <label className="cz-setting-row">
                       <span>{t(loc, 'settings.cursorColorMode')}</span>

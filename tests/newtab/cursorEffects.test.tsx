@@ -52,11 +52,37 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
       applyOnWebsites: true,
     });
     expect(normalized.style).toBe('default');
+    expect(normalized.petSpecies).toBe('cat');
     expect(normalized.petCoat).toBe('black');
     expect(normalized.customColor).toBe(DEFAULT_CURSOR_SETTINGS.customColor);
     expect(normalized.size).toBe(DEFAULT_CURSOR_SETTINGS.size);
     expect(normalized.intensity).toBe(DEFAULT_CURSOR_SETTINGS.intensity);
     expect(normalized.applyOnWebsites).toBe(true);
+
+    // Invalid species resets to cat while valid species normalizes its default coat
+    const shibaNorm = normalizeCursorSettings({
+      ...DEFAULT_CURSOR_SETTINGS,
+      petSpecies: 'shiba',
+      petCoat: 'tuxedo',
+    });
+    expect(shibaNorm.petSpecies).toBe('shiba');
+    expect(shibaNorm.petCoat).toBe('toast');
+
+    const frogNorm = normalizeCursorSettings({
+      ...DEFAULT_CURSOR_SETTINGS,
+      petSpecies: 'frog',
+      petCoat: 'dart',
+    });
+    expect(frogNorm.petSpecies).toBe('frog');
+    expect(frogNorm.petCoat).toBe('dart');
+
+    const badSpeciesNorm = normalizeCursorSettings({
+      ...DEFAULT_CURSOR_SETTINGS,
+      petSpecies: 'dragon',
+      petCoat: 'invalid',
+    });
+    expect(badSpeciesNorm.petSpecies).toBe('cat');
+    expect(badSpeciesNorm.petCoat).toBe('black');
   });
 
   it('builds safe custom SVG data URLs within Chromium size limits for every preset', () => {
@@ -267,6 +293,26 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
     expect(onUpdateSettings.mock.calls.at(-1)?.[0].cursor.petCoat).toBe('calico');
     fireEvent.change(coatSelect, { target: { value: 'orange' } });
     expect(onUpdateSettings.mock.calls.at(-1)?.[0].cursor.petCoat).toBe('orange');
+
+    // Switching species dynamically updates available coats and resets incompatible coat cleanly
+    const speciesSelect = screen.getByLabelText(/pet animal/i) as HTMLSelectElement;
+    fireEvent.change(speciesSelect, { target: { value: 'clownfish' } });
+    const afterFish = onUpdateSettings.mock.calls.at(-1)?.[0];
+    expect(afterFish.cursor.petSpecies).toBe('clownfish');
+    expect(afterFish.cursor.petCoat).toBe('coral');
+    rerender(
+      <SettingsDrawer
+        open
+        settings={afterFish}
+        links={DEFAULT_QUICK_LINKS}
+        onUpdateSettings={onUpdateSettings}
+        onImportBackup={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const fishCoatSelect = screen.getByLabelText(/coat \/ color style/i) as HTMLSelectElement;
+    fireEvent.change(fishCoatSelect, { target: { value: 'midnight' } });
+    expect(onUpdateSettings.mock.calls.at(-1)?.[0].cursor.petCoat).toBe('midnight');
   });
 
   it('activates WebNotesOverlay cursor layer only when applyOnWebsites is enabled', () => {
@@ -1404,4 +1450,131 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
       window.cancelAnimationFrame = origCancelRaf;
     }
   });
+
+  it('renders and animates all 7 adopted Pitterpat pet species cleanly (frog, goat, sheep, clownfish, cow, wolf, shiba)', () => {
+    const fillStylesSeen: string[] = [];
+    const fillTextSeen: string[] = [];
+    const ctxStub = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+      beginPath: vi.fn(),
+      closePath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      bezierCurveTo: vi.fn(),
+      arc: vi.fn(),
+      ellipse: vi.fn(),
+      clip: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      measureText: vi.fn((text: string) => ({ width: text.length * 8 })),
+      fillText: vi.fn((text: string) => {
+        fillTextSeen.push(text);
+      }),
+      lineWidth: 1,
+      lineCap: 'round',
+      lineJoin: 'round',
+      strokeStyle: '#000',
+      font: '',
+      textAlign: 'center',
+      textBaseline: 'middle',
+      globalAlpha: 1,
+    } as unknown as CanvasRenderingContext2D;
+    Object.defineProperty(ctxStub, 'fillStyle', {
+      get: () => '#000',
+      set: (val: string) => {
+        fillStylesSeen.push(val);
+      },
+    });
+
+    const makeRc = (now: number, pointerX = 320, pointerY = 260) => ({
+      ctx: ctxStub,
+      width: 1000,
+      height: 700,
+      now,
+      dtMs: 16,
+      dt: 1,
+      pointerX,
+      pointerY,
+      pointerInside: true,
+      pointerDown: false,
+      hoveringInteractive: false,
+      scale: 1,
+      alphaFactor: 1,
+      rgb: [56, 189, 248] as [number, number, number],
+      hiRgb: [255, 255, 255] as [number, number, number],
+      effectiveTheme: 'dark' as const,
+    });
+
+    const cases = [
+      { species: 'shiba', coat: 'toast', speech: 'WOOF!', expectedFills: ['#e89b5a', '#fff7ea'] },
+      { species: 'wolf', coat: 'timber', speech: 'AWOO!', expectedFills: ['#9ea7c2', '#f7f8fc'] },
+      { species: 'goat', coat: 'alpine', speech: 'MAA!', expectedFills: ['#fdf4e4', '#cfb095'] },
+      { species: 'sheep', coat: 'suffolk', speech: 'BAA!', expectedFills: ['#fff5e4', '#5c4d63'] },
+      { species: 'cow', coat: 'dairy', speech: 'MOO!', expectedFills: ['#fffbf5', '#54475c', '#ffc3ca'] },
+      { species: 'frog', coat: 'lily', speech: 'RIBBIT!', expectedFills: ['#94cf73', '#fbfadc'] },
+      { species: 'clownfish', coat: 'coral', speech: 'BLUB!', expectedFills: ['#ff9658', '#ffffff', '#4a3a4e'] },
+    ] as const;
+
+    const engine = new CatCompanionEngine();
+    for (const tc of cases) {
+      engine.reset();
+      fillStylesSeen.length = 0;
+      fillTextSeen.length = 0;
+
+      // 1. Settle & verify stationary speech idle action
+      let simNow = 100;
+      engine.onMove(320, 260, simNow, 1);
+      for (let settle = 0; settle < 10; settle++) {
+        simNow += 48;
+        expect(engine.render({ ...makeRc(simNow, 320, 260), dtMs: 48, dt: 3 }, tc.coat, tc.species)).toBe(true);
+      }
+
+      simNow += 32;
+      (engine as unknown as { triggerIdleAction: (now: number, action: string) => void }).triggerIdleAction(
+        simNow,
+        'meow',
+      );
+      for (let mStep = 0; mStep < 6; mStep++) {
+        simNow += 80;
+        expect(engine.render({ ...makeRc(simNow, 320, 260), dtMs: 80, dt: 5 }, tc.coat, tc.species)).toBe(true);
+      }
+      expect(fillTextSeen).toContain(tc.speech);
+
+      // 2. Chase cursor gait movement (walk/hop/swim)
+      for (let f = 1; f <= 4; f++) {
+        simNow += 64;
+        const px = 320 + f * 48;
+        engine.onMove(px, 260, simNow, 1);
+        expect(engine.render({ ...makeRc(simNow, px, 260), dtMs: 64, dt: 4 }, tc.coat, tc.species)).toBe(true);
+      }
+
+      // 3. Click interaction, species trick, and sleep state
+      simNow += 48;
+      engine.onClick(512, 260, simNow, 1, 'left');
+      for (let cStep = 0; cStep < 3; cStep++) {
+        simNow += 120;
+        expect(engine.render({ ...makeRc(simNow, 512, 260), dtMs: 120, dt: 7.5 }, tc.coat, tc.species)).toBe(true);
+      }
+
+      for (const expectedColor of tc.expectedFills) {
+        expect(fillStylesSeen).toContain(expectedColor);
+      }
+
+      simNow += 800;
+      (engine as unknown as { triggerIdleAction: (now: number, action: string) => void }).triggerIdleAction(
+        simNow,
+        'chase-tail',
+      );
+      for (let tStep = 0; tStep < 4; tStep++) {
+        simNow += 120;
+        expect(engine.render({ ...makeRc(simNow, 512, 260), dtMs: 120, dt: 7.5 }, tc.coat, tc.species)).toBe(true);
+      }
+      simNow += 2500;
+      expect(engine.render({ ...makeRc(simNow, 512, 260), dtMs: 120, dt: 7.5 }, tc.coat, tc.species)).toBe(true);
+    }
+  }, 15000);
 });

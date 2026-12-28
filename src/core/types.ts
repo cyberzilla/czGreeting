@@ -82,9 +82,89 @@ export type CursorEffectStyle =
 
 export type CursorSvgPreset = 'aurora-arrow' | 'neo-reticle' | 'spark-cross' | 'ink-nib';
 
-export const VALID_CURSOR_PET_COATS = ['black', 'tuxedo', 'calico', 'orange', 'accent'] as const;
+export const VALID_CURSOR_PET_SPECIES = [
+  'cat',
+  'shiba',
+  'wolf',
+  'goat',
+  'sheep',
+  'cow',
+  'frog',
+  'clownfish',
+] as const;
+
+export type CursorPetSpecies = (typeof VALID_CURSOR_PET_SPECIES)[number];
+
+export function isValidCursorPetSpecies(value: unknown): value is CursorPetSpecies {
+  return (
+    typeof value === 'string' &&
+    (VALID_CURSOR_PET_SPECIES as readonly string[]).includes(value)
+  );
+}
+
+export const VALID_CURSOR_PET_COATS = [
+  'black',
+  'tuxedo',
+  'calico',
+  'orange',
+  'toast',
+  'sesame',
+  'cream',
+  'mochi',
+  'timber',
+  'snow',
+  'dusk',
+  'sand',
+  'alpine',
+  'toffee',
+  'pied',
+  'slate',
+  'cloud',
+  'suffolk',
+  'cocoa',
+  'blush',
+  'dairy',
+  'caramel',
+  'strawberry',
+  'highland',
+  'lily',
+  'dart',
+  'peach',
+  'mint',
+  'coral',
+  'maroon',
+  'midnight',
+  'accent',
+] as const;
 
 export type CursorPetCoat = (typeof VALID_CURSOR_PET_COATS)[number];
+
+export const CURSOR_PET_COATS_BY_SPECIES: Record<CursorPetSpecies, readonly CursorPetCoat[]> = {
+  cat: ['black', 'tuxedo', 'calico', 'orange', 'accent'],
+  shiba: ['toast', 'sesame', 'cream', 'mochi', 'accent'],
+  wolf: ['timber', 'snow', 'dusk', 'sand', 'accent'],
+  goat: ['alpine', 'toffee', 'pied', 'slate', 'accent'],
+  sheep: ['cloud', 'suffolk', 'cocoa', 'blush', 'accent'],
+  cow: ['dairy', 'caramel', 'strawberry', 'highland', 'accent'],
+  frog: ['lily', 'dart', 'peach', 'mint', 'accent'],
+  clownfish: ['coral', 'maroon', 'midnight', 'accent'],
+};
+
+export function getPetCoatsForSpecies(species: CursorPetSpecies): readonly CursorPetCoat[] {
+  return CURSOR_PET_COATS_BY_SPECIES[species] ?? CURSOR_PET_COATS_BY_SPECIES.cat;
+}
+
+export function getDefaultCoatForSpecies(species: CursorPetSpecies): CursorPetCoat {
+  return getPetCoatsForSpecies(species)[0] ?? 'black';
+}
+
+export function resolvePetCoatForSpecies(species: CursorPetSpecies, coat: unknown): CursorPetCoat {
+  const validList = getPetCoatsForSpecies(species);
+  if (typeof coat === 'string' && (validList as readonly string[]).includes(coat)) {
+    return coat as CursorPetCoat;
+  }
+  return getDefaultCoatForSpecies(species);
+}
 
 export function isValidCursorPetCoat(value: unknown): value is CursorPetCoat {
   return (
@@ -96,6 +176,7 @@ export function isValidCursorPetCoat(value: unknown): value is CursorPetCoat {
 export interface CursorSettings {
   style: CursorEffectStyle;
   svgPreset: CursorSvgPreset;
+  petSpecies?: CursorPetSpecies;
   petCoat?: CursorPetCoat;
   flagText?: string;
   colorMode: 'accent' | 'custom';

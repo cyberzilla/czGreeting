@@ -76,6 +76,30 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
     expect(frogNorm.petSpecies).toBe('frog');
     expect(frogNorm.petCoat).toBe('dart');
 
+    for (const [species, validCoat, defaultCoat] of [
+      ['horse', 'pinto', 'chestnut'],
+      ['rabbit', 'dutch', 'oat'],
+      ['gecko', 'tangerine', 'leopard'],
+      ['panda', 'qinling', 'bamboo'],
+      ['capybara', 'honey', 'river'],
+    ] as const) {
+      const ok = normalizeCursorSettings({
+        ...DEFAULT_CURSOR_SETTINGS,
+        petSpecies: species,
+        petCoat: validCoat,
+      });
+      expect(ok.petSpecies).toBe(species);
+      expect(ok.petCoat).toBe(validCoat);
+
+      const fallback = normalizeCursorSettings({
+        ...DEFAULT_CURSOR_SETTINGS,
+        petSpecies: species,
+        petCoat: 'nonexistent',
+      });
+      expect(fallback.petSpecies).toBe(species);
+      expect(fallback.petCoat).toBe(defaultCoat);
+    }
+
     const badSpeciesNorm = normalizeCursorSettings({
       ...DEFAULT_CURSOR_SETTINGS,
       petSpecies: 'dragon',
@@ -313,6 +337,25 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
     const fishCoatSelect = screen.getByLabelText(/coat \/ color style/i) as HTMLSelectElement;
     fireEvent.change(fishCoatSelect, { target: { value: 'midnight' } });
     expect(onUpdateSettings.mock.calls.at(-1)?.[0].cursor.petCoat).toBe('midnight');
+
+    fireEvent.change(speciesSelect, { target: { value: 'capybara' } });
+    const afterCapy = onUpdateSettings.mock.calls.at(-1)?.[0];
+    expect(afterCapy.cursor.petSpecies).toBe('capybara');
+    expect(afterCapy.cursor.petCoat).toBe('river');
+    rerender(
+      <SettingsDrawer
+        open
+        settings={afterCapy}
+        links={DEFAULT_QUICK_LINKS}
+        onUpdateSettings={onUpdateSettings}
+        onImportBackup={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/coat \/ color style/i), {
+      target: { value: 'honey' },
+    });
+    expect(onUpdateSettings.mock.calls.at(-1)?.[0].cursor.petCoat).toBe('honey');
   });
 
   it('activates WebNotesOverlay cursor layer only when applyOnWebsites is enabled', () => {
@@ -1451,14 +1494,16 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
     }
   });
 
-  it('renders and animates all 7 adopted Pitterpat pet species cleanly (frog, goat, sheep, clownfish, cow, wolf, shiba)', () => {
+  it('renders and animates all 12 adopted Pitterpat pet species cleanly with species-faithful actions and props', () => {
     const fillStylesSeen: string[] = [];
+    const strokeStylesSeen: string[] = [];
     const fillTextSeen: string[] = [];
     const ctxStub = {
       save: vi.fn(),
       restore: vi.fn(),
       translate: vi.fn(),
       scale: vi.fn(),
+      rotate: vi.fn(),
       beginPath: vi.fn(),
       closePath: vi.fn(),
       moveTo: vi.fn(),
@@ -1467,6 +1512,7 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
       bezierCurveTo: vi.fn(),
       arc: vi.fn(),
       ellipse: vi.fn(),
+      createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
       clip: vi.fn(),
       fill: vi.fn(),
       stroke: vi.fn(),
@@ -1477,7 +1523,6 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
       lineWidth: 1,
       lineCap: 'round',
       lineJoin: 'round',
-      strokeStyle: '#000',
       font: '',
       textAlign: 'center',
       textBaseline: 'middle',
@@ -1485,8 +1530,14 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
     } as unknown as CanvasRenderingContext2D;
     Object.defineProperty(ctxStub, 'fillStyle', {
       get: () => '#000',
-      set: (val: string) => {
-        fillStylesSeen.push(val);
+      set: (val: unknown) => {
+        if (typeof val === 'string') fillStylesSeen.push(val);
+      },
+    });
+    Object.defineProperty(ctxStub, 'strokeStyle', {
+      get: () => '#000',
+      set: (val: unknown) => {
+        if (typeof val === 'string') strokeStylesSeen.push(val);
       },
     });
 
@@ -1510,19 +1561,25 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
     });
 
     const cases = [
-      { species: 'shiba', coat: 'toast', speech: 'WOOF!', expectedFills: ['#e89b5a', '#fff7ea'] },
-      { species: 'wolf', coat: 'timber', speech: 'AWOO!', expectedFills: ['#9ea7c2', '#f7f8fc'] },
-      { species: 'goat', coat: 'alpine', speech: 'MAA!', expectedFills: ['#fdf4e4', '#cfb095'] },
-      { species: 'sheep', coat: 'suffolk', speech: 'BAA!', expectedFills: ['#fff5e4', '#5c4d63'] },
-      { species: 'cow', coat: 'dairy', speech: 'MOO!', expectedFills: ['#fffbf5', '#54475c', '#ffc3ca'] },
-      { species: 'frog', coat: 'lily', speech: 'RIBBIT!', expectedFills: ['#94cf73', '#fbfadc'] },
-      { species: 'clownfish', coat: 'coral', speech: 'BLUB!', expectedFills: ['#ff9658', '#ffffff', '#4a3a4e'] },
+      { species: 'shiba', coat: 'toast', meowSpeech: 'WOOF!', trickSpeech: null, spinsOnTrick: true, expectedFills: ['#e89b5a', '#fff7ea'] },
+      { species: 'wolf', coat: 'timber', meowSpeech: 'AWOO!', trickSpeech: null, spinsOnTrick: true, expectedFills: ['#9ea7c2', '#f7f8fc'] },
+      { species: 'goat', coat: 'alpine', meowSpeech: 'BLEAT!', trickSpeech: 'STIFF!', spinsOnTrick: false, expectedFills: ['#fdf4e4', '#cfb095'] },
+      { species: 'sheep', coat: 'suffolk', meowSpeech: 'BAA!', trickSpeech: null, spinsOnTrick: false, expectedFills: ['#fff5e4', '#5c4d63'] },
+      { species: 'cow', coat: 'dairy', meowSpeech: 'MOO!', trickSpeech: null, spinsOnTrick: false, expectedFills: ['#fffbf5', '#54475c', '#ffc3ca'] },
+      { species: 'frog', coat: 'lily', meowSpeech: 'RIBBIT!', trickSpeech: null, spinsOnTrick: false, expectedFills: ['#94cf73', '#fbfadc'] },
+      { species: 'clownfish', coat: 'coral', meowSpeech: 'BLUB!', trickSpeech: null, spinsOnTrick: true, expectedFills: ['#ff9658', '#ffffff', '#4a3a4e'] },
+      { species: 'horse', coat: 'chestnut', meowSpeech: 'NEIGH!', trickSpeech: 'NEIGH!', spinsOnTrick: false, expectedFills: ['#b6694a', '#633322', '#fff5e8'] },
+      { species: 'rabbit', coat: 'oat', meowSpeech: 'SQUEAK!', trickSpeech: 'BINKY!', spinsOnTrick: true, expectedFills: ['#efe3d1', '#ee8d98'] },
+      { species: 'gecko', coat: 'leopard', meowSpeech: 'CHIRP!', trickSpeech: 'LICK!', spinsOnTrick: false, expectedFills: ['#f4d36c', '#5b4331'] },
+      { species: 'panda', coat: 'bamboo', meowSpeech: 'ACHOO!', trickSpeech: 'MUNCH!', spinsOnTrick: false, expectedFills: ['#fcfaf5', '#282630'] },
+      { species: 'capybara', coat: 'river', meowSpeech: 'CHILL...', trickSpeech: 'ZEN...', spinsOnTrick: false, expectedFills: ['#bc8d67', '#5cb848'] },
     ] as const;
 
     const engine = new CatCompanionEngine();
     for (const tc of cases) {
       engine.reset();
       fillStylesSeen.length = 0;
+      strokeStylesSeen.length = 0;
       fillTextSeen.length = 0;
 
       // 1. Settle & verify stationary speech idle action
@@ -1542,39 +1599,86 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
         simNow += 80;
         expect(engine.render({ ...makeRc(simNow, 320, 260), dtMs: 80, dt: 5 }, tc.coat, tc.species)).toBe(true);
       }
-      expect(fillTextSeen).toContain(tc.speech);
+      expect(fillTextSeen).toContain(tc.meowSpeech);
 
-      // 2. Chase cursor gait movement (walk/hop/swim)
+      // 2. Chase cursor gait movement (hooved, bunny hop, gecko sprawl, panda/capy waddle, swim)
       for (let f = 1; f <= 4; f++) {
         simNow += 64;
-        const px = 320 + f * 48;
+        const px = 320 + f * 20;
         engine.onMove(px, 260, simNow, 1);
         expect(engine.render({ ...makeRc(simNow, px, 260), dtMs: 64, dt: 4 }, tc.coat, tc.species)).toBe(true);
       }
 
-      // 3. Click interaction, species trick, and sleep state
+      // 3. Click interaction (left click + middle 'both' click)
       simNow += 48;
-      engine.onClick(512, 260, simNow, 1, 'left');
+      engine.onClick(400, 260, simNow, 1, 'left');
       for (let cStep = 0; cStep < 3; cStep++) {
         simNow += 120;
-        expect(engine.render({ ...makeRc(simNow, 512, 260), dtMs: 120, dt: 7.5 }, tc.coat, tc.species)).toBe(true);
+        expect(engine.render({ ...makeRc(simNow, 400, 260), dtMs: 120, dt: 7.5 }, tc.coat, tc.species)).toBe(true);
+      }
+      if (tc.species === 'rabbit') {
+        expect(fillTextSeen).toContain('THUMP!');
+        simNow += 120;
+        engine.onClick(400, 260, simNow, 1, 'both');
+        simNow += 200;
+        expect(engine.render({ ...makeRc(simNow, 400, 260), dtMs: 120, dt: 7.5 }, tc.coat, tc.species)).toBe(true);
+        expect(fillTextSeen).toContain('BINKY!');
+      } else if (tc.species === 'frog') {
+        expect(strokeStylesSeen).toContain('#f46d8c');
       }
 
       for (const expectedColor of tc.expectedFills) {
         expect(fillStylesSeen).toContain(expectedColor);
       }
 
-      simNow += 800;
+      // 4. Signature idle trick: settle at pointer, then verify yaw only spins on rotational animals
+      for (let s = 0; s < 16; s++) {
+        simNow += 48;
+        expect(engine.render({ ...makeRc(simNow, 400, 260), dtMs: 48, dt: 3 }, tc.coat, tc.species)).toBe(true);
+      }
+      let prevYaw = (engine as unknown as { yaw: number }).yaw;
+      let yawTravel = 0;
       (engine as unknown as { triggerIdleAction: (now: number, action: string) => void }).triggerIdleAction(
         simNow,
         'chase-tail',
       );
-      for (let tStep = 0; tStep < 4; tStep++) {
-        simNow += 120;
-        expect(engine.render({ ...makeRc(simNow, 512, 260), dtMs: 120, dt: 7.5 }, tc.coat, tc.species)).toBe(true);
+      for (let tStep = 0; tStep < 6; tStep++) {
+        simNow += 110;
+        expect(engine.render({ ...makeRc(simNow, 400, 260), dtMs: 110, dt: 6.5 }, tc.coat, tc.species)).toBe(true);
+        const curYaw = (engine as unknown as { yaw: number }).yaw;
+        yawTravel += Math.abs(Math.atan2(Math.sin(curYaw - prevYaw), Math.cos(curYaw - prevYaw)));
+        prevYaw = curYaw;
       }
+      if (tc.spinsOnTrick) {
+        expect(yawTravel).toBeGreaterThan(0.5);
+      } else {
+        expect(yawTravel).toBeLessThan(0.2);
+      }
+      if (tc.trickSpeech) {
+        expect(fillTextSeen).toContain(tc.trickSpeech);
+      }
+      if (tc.species === 'panda') {
+        expect(strokeStylesSeen).toContain('#62b850');
+      } else if (tc.species === 'gecko') {
+        expect(strokeStylesSeen).toContain('#f26d93');
+      }
+
+      // 5. Scroll wheel axial barrel roll check for swimmer & gecko
+      if (tc.species === 'gecko' || tc.species === 'clownfish') {
+        simNow += 200;
+        engine.onScroll(0, 140, simNow, 1);
+        for (let rStep = 0; rStep < 4; rStep++) {
+          simNow += 60;
+          expect(engine.render({ ...makeRc(simNow, 400, 260), dtMs: 60, dt: 3.75 }, tc.coat, tc.species)).toBe(true);
+        }
+        const rollInternals = engine as unknown as { rollActive: boolean; rollBlend: number };
+        expect(rollInternals.rollActive).toBe(true);
+        expect(rollInternals.rollBlend).toBeGreaterThan(0.3);
+      }
+
+      // 6. Sleep state
       simNow += 2500;
-      expect(engine.render({ ...makeRc(simNow, 512, 260), dtMs: 120, dt: 7.5 }, tc.coat, tc.species)).toBe(true);
+      expect(engine.render({ ...makeRc(simNow, 400, 260), dtMs: 120, dt: 7.5 }, tc.coat, tc.species)).toBe(true);
     }
-  }, 15000);
+  }, 20000);
 });

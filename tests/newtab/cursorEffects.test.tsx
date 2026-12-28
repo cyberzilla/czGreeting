@@ -1757,4 +1757,160 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
       expect(engine.render({ ...makeRc(simNow, 400, 260), dtMs: 120, dt: 7.5 }, tc.coat, tc.species)).toBe(true);
     }
   }, 20000);
+
+  it('culls mouse whiskers when facing away and keeps shark teeth hidden from rear while rendering tortoise Voronoi scutes', () => {
+    const captureRender = (
+      species: 'mouse' | 'shark' | 'tortoise',
+      coat: 'field' | 'great-white' | 'meadow',
+      yaw: number,
+      mouthOpen = 0,
+    ) => {
+      const linesDrawn: Array<{ strokeStyle: string; width: number }> = [];
+      const fillsDrawn: string[] = [];
+      let curStroke = '';
+      let curFill = '';
+      let curLineWidth = 1;
+      let moveToCount = 0;
+      let lineToCount = 0;
+      const mockCtx = new Proxy(
+        {
+          save: () => {},
+          restore: () => {},
+          translate: () => {},
+          scale: () => {},
+          rotate: () => {},
+          beginPath: () => {},
+          closePath: () => {},
+          moveTo: () => { moveToCount++; },
+          lineTo: () => { lineToCount++; },
+          quadraticCurveTo: () => {},
+          arc: () => {},
+          ellipse: () => {},
+          clip: () => {},
+          fill: () => { fillsDrawn.push(curFill); },
+          stroke: () => { linesDrawn.push({ strokeStyle: curStroke, width: curLineWidth }); },
+          fillText: () => {},
+          strokeText: () => {},
+          measureText: (t: string) => ({ width: t.length * 7 }),
+          createRadialGradient: () => ({ addColorStop: () => {} }),
+          get strokeStyle() { return curStroke; },
+          set strokeStyle(v: string) { curStroke = v; },
+          get fillStyle() { return curFill; },
+          set fillStyle(v: string) { curFill = v; },
+          get lineWidth() { return curLineWidth; },
+          set lineWidth(v: number) { curLineWidth = v; },
+        },
+        {
+          get: (target, prop) => (prop in target ? (target as Record<PropertyKey, unknown>)[prop] : () => {}),
+          set: (target, prop, value) => {
+            (target as Record<PropertyKey, unknown>)[prop] = value;
+            return true;
+          },
+        },
+      ) as unknown as CanvasRenderingContext2D;
+
+      const engine = new CatCompanionEngine() as unknown as {
+        onMove: (x: number, y: number, now: number, s: number) => void;
+        render: (rc: EffectRenderContext, coat: string, species: string) => boolean;
+        sdf: {
+          ranges: Array<{ part: number; start: number; end: number; rimKind: number }>;
+          render: (
+            rc: EffectRenderContext,
+            x: number,
+            y: number,
+            s: number,
+            pose: { root: { yaw: number; y: number }; mouth: { open: number } },
+            coat: string,
+            extras: Record<string, unknown>,
+            species: string,
+          ) => unknown;
+        };
+      };
+      const rc: EffectRenderContext = {
+        ctx: mockCtx,
+        width: 800,
+        height: 600,
+        now: 1000,
+        dtMs: 16,
+        dt: 1,
+        pointerX: 400,
+        pointerY: 300,
+        pointerInside: true,
+        pointerDown: false,
+        hoveringInteractive: false,
+        scale: 1,
+        alphaFactor: 1,
+        rgb: [56, 189, 248],
+        hiRgb: [255, 255, 255],
+        effectiveTheme: 'light',
+      };
+      let capturedPose: { root: { yaw: number; y: number }; mouth: { open: number } } | null = null;
+      const origRender = engine.sdf.render.bind(engine.sdf);
+      engine.sdf.render = (...args) => {
+        capturedPose = args[4];
+        return origRender(...args);
+      };
+      engine.onMove(400, 300, 900, 1);
+      engine.render(rc, coat, species);
+
+      linesDrawn.length = 0;
+      fillsDrawn.length = 0;
+      moveToCount = 0;
+      lineToCount = 0;
+      capturedPose!.root.yaw = yaw;
+      capturedPose!.mouth.open = mouthOpen;
+      origRender(
+        rc,
+        400,
+        300,
+        1,
+        capturedPose!,
+        coat,
+        {
+          swatImpactAlpha: 0,
+          swatSide: 1,
+          isDoubleSwat: false,
+          shakeArcAlpha: 0,
+          dizzyStarAlpha: 0,
+          dizzyStarPhase: 0,
+          meowMix: 0,
+          sleepZMix: 0,
+          sleepPhase: 0,
+          loadRingAlpha: 0,
+          loadRingPhase: 0,
+        },
+        species,
+      );
+      return {
+        linesDrawn,
+        fillsDrawn,
+        moveToCount,
+        lineToCount,
+        tailRanges: engine.sdf.ranges.filter((r) => r.part === 5).length,
+      };
+    };
+
+    // Mouse: dark whisker strokes (width 1.25) appear in front 3/4 view and vanish when turned away
+    const mouseFront = captureRender('mouse', 'field', -0.55);
+    const mouseRear = captureRender('mouse', 'field', Math.PI - 0.15);
+    const frontWhiskers = mouseFront.linesDrawn.filter((l) => l.width === 1.25);
+    const rearWhiskers = mouseRear.linesDrawn.filter((l) => l.width === 1.25);
+    expect(frontWhiskers.length).toBeGreaterThanOrEqual(3);
+    expect(rearWhiskers.length).toBe(0);
+
+    // Shark: 3 smooth tail ranges (peduncle + upper fluke + lower fluke), teeth hidden from rear
+    const sharkFront = captureRender('shark', 'great-white', -0.4, 0.9);
+    const sharkRear = captureRender('shark', 'great-white', 2.35, 0.9);
+    expect(sharkFront.tailRanges).toBe(3);
+    expect(sharkFront.fillsDrawn).toContain('#4e2436');
+    expect(sharkFront.fillsDrawn).toContain('#ffffff');
+    expect(sharkRear.fillsDrawn).not.toContain('#4e2436');
+
+    // Tortoise: Voronoi scute layers fill seams (#69996d) + plates (#b4d68c) + highlights (#ebe0ab) with zero wireframe hex stroke (width 1.65)
+    const tortoise = captureRender('tortoise', 'meadow', -0.78);
+    expect(tortoise.fillsDrawn).toContain('#69996d');
+    expect(tortoise.fillsDrawn).toContain('#b4d68c');
+    expect(tortoise.fillsDrawn).toContain('#ebe0ab');
+    expect(tortoise.linesDrawn.some((l) => l.strokeStyle === '#b4d68c' && l.width === 1.65)).toBe(false);
+  });
 });

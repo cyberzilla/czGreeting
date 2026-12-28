@@ -1582,7 +1582,7 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
       { species: 'mouse', coat: 'field', meowSpeech: 'SQUEAK!', trickSpeech: 'NIBBLE!', spinsOnTrick: true, expectedFills: ['#c9bfc6', '#f7b2bc'] },
       { species: 'duck', coat: 'duckling', meowSpeech: 'QUACK!', trickSpeech: 'DABBLE!', spinsOnTrick: false, expectedFills: ['#ffd96a', '#f58c38'] },
       { species: 'penguin', coat: 'adelie', meowSpeech: 'NOOT!', trickSpeech: 'PEBBLE!', spinsOnTrick: false, expectedFills: ['#5c6688', '#ffffff', '#f7a468'] },
-      { species: 'shark', coat: 'great-white', meowSpeech: 'CHOMP!', trickSpeech: 'CIRCLE!', spinsOnTrick: true, expectedFills: ['#9eb0c4', '#ffffff'] },
+      { species: 'shark', coat: 'great-white', meowSpeech: 'SMILE!', trickSpeech: 'CIRCLE!', spinsOnTrick: true, expectedFills: ['#9eb0c4', '#ffffff'] },
       { species: 'axolotl', coat: 'blossom', meowSpeech: 'BURP!', trickSpeech: 'WAVE!', spinsOnTrick: false, expectedFills: ['#ffd3dc', '#f06e96'] },
       { species: 'tortoise', coat: 'meadow', meowSpeech: 'MUNCH!', trickSpeech: 'SPIN!', spinsOnTrick: true, expectedFills: ['#ebe0ab', '#69996d'] },
     ] as const;
@@ -1627,13 +1627,13 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
           poseShown: Float32Array;
         };
         engine.onMove(840, 260, simNow + 16, 1);
-        for (let f = 1; f <= 6; f++) {
+        for (let f = 1; f <= 10; f++) {
           simNow += 18;
           expect(engine.render({ ...makeRc(simNow, 840, 260), dtMs: 18, dt: 1.1 }, tc.coat, tc.species)).toBe(true);
         }
         expect(duckInternals.gaitMode).toBe('run');
-        // POSE_FLAT_MAP index 1 is root.y (duck soars well above ground during flight)
-        expect(duckInternals.poseShown[1]).toBeGreaterThan(20);
+        // POSE_FLAT_MAP index 1 is root.y (duck glides smoothly airborne above ground)
+        expect(duckInternals.poseShown[1]).toBeGreaterThan(25);
       }
 
       // 3. Click interaction (left click + middle 'both' click)
@@ -1652,6 +1652,13 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
         expect(fillTextSeen).toContain('BINKY!');
       } else if (tc.species === 'frog') {
         expect(strokeStylesSeen).toContain('#f46d8c');
+      } else if (tc.species === 'duck') {
+        expect(fillTextSeen).toContain('PECK!');
+        simNow += 120;
+        engine.onClick(400, 260, simNow, 1, 'both');
+        simNow += 200;
+        expect(engine.render({ ...makeRc(simNow, 400, 260), dtMs: 120, dt: 7.5 }, tc.coat, tc.species)).toBe(true);
+        expect(fillTextSeen).toContain('FLAP!');
       } else if (tc.species === 'shark') {
         // Pelagic shark opens jaws revealing sharp white teeth on lunge bite and never emits idle clownfish bubbles!
         expect(fillTextSeen).toContain('CHOMP!');
@@ -1708,6 +1715,22 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
         expect(strokeStylesSeen).toContain('#62b850');
       } else if (tc.species === 'gecko') {
         expect(strokeStylesSeen).toContain('#f26d93');
+      } else if (tc.species === 'shark') {
+        expect(fillTextSeen).toContain('SMILE!');
+        // Shark idle 'stretch' triggers closed-mouth BOOP (never polluted by dragBlend Grip::Wriggle!)
+        simNow += 120;
+        (engine as unknown as { triggerIdleAction: (now: number, action: string) => void }).triggerIdleAction(
+          simNow,
+          'stretch',
+        );
+        for (let bStep = 0; bStep < 6; bStep++) {
+          simNow += 110;
+          expect(engine.render({ ...makeRc(simNow, 400, 260), dtMs: 110, dt: 6.5 }, tc.coat, tc.species)).toBe(true);
+        }
+        expect(fillTextSeen).toContain('BOOP!');
+        expect((engine as unknown as { dragBlend: number }).dragBlend).toBeLessThan(0.05);
+      } else if (tc.species === 'duck') {
+        expect((engine as unknown as { poseShown: Float64Array }).poseShown[4]).toBeGreaterThan(1.8);
       } else if (tc.species === 'mouse') {
         expect(fillStylesSeen).toContain('#ffd152');
       } else if (tc.species === 'penguin') {

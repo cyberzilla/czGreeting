@@ -88,7 +88,9 @@ export interface CatRigPose {
     wavePhase: number;
     waveAmp: number;
     finFlap: number;
+    bank?: number;
   };
+  denSubmerge?: number;
   spineWave?: {
     amp: number;
     phase: number;
@@ -155,6 +157,12 @@ export interface CatRenderExtras {
   dizzyStarAlpha: number;
   dizzyStarPhase: number;
   speechText?: string;
+  den?: {
+    kind: 'pond' | 'anemone';
+    open: number;
+    phase: number;
+    wide?: number;
+  };
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -422,13 +430,20 @@ function solveCatRig(pose: CatRigPose, speciesId: CursorPetSpecies = 'cat'): Res
   const spineWaveAmp = spec.locomotion === 'sprawl' ? (pose.spineWave?.amp ?? 0) : 0;
   const spineWavePhase = spec.locomotion === 'sprawl' ? (pose.spineWave?.phase ?? 0) : 0;
   if (spec.locomotion === 'swimmer' && swimWaveAmp > 0.001) {
-    midLocal = add3(midLocal, sideFlat, Math.sin(swimWavePhase) * swimWaveAmp * 7.5);
+    const midWave = spec.isPredatorSwimmer ? 3.2 : 7.5;
+    midLocal = add3(midLocal, sideFlat, Math.sin(swimWavePhase) * swimWaveAmp * midWave);
   } else if (spineWaveAmp > 0.001) {
     midLocal = add3(midLocal, sideFlat, -Math.sin(spineWavePhase - 1.1) * spineWaveAmp * 4.2);
   }
 
   const lowPt = Math.min(xf.pt(pel).y - pose.root.y, xf.pt(ch).y - pose.root.y);
-  xf.lift = spec.locomotion === 'swimmer' ? Math.max(0, 14 - lowPt) : Math.max(0, 8 - lowPt);
+  const sub = clamp(pose.denSubmerge ?? 0, 0, 1);
+  // Disable ground anti-sink lift while submerged inside a pond/anemone den so Spyhop & Dabble truly plunge below water!
+  xf.lift = sub > 0.1
+    ? 0
+    : spec.locomotion === 'swimmer'
+      ? Math.max(0, 14 - lowPt)
+      : Math.max(0, 8 - lowPt);
 
   // Head axes & pulled neck pivot
   const h = pose.head;
@@ -533,27 +548,49 @@ function solveCatRig(pose: CatRigPose, speciesId: CursorPetSpecies = 'cat'): Res
     const wOut = xf.vec(v3(1, 0, 0));
     const wUp = xf.dir(v3(0, 1, 0));
     const wBack = xf.dir(v3(0, 0, -1));
-    const wPose = pose.wings ?? { spread: 0.16, flap: 0, sweep: 0.12 };
+    const wPose = pose.wings ?? { spread: 0, flap: 0, sweep: 0 };
     const spread = clamp(wPose.spread, 0, 1.25);
     const flap = clamp(wPose.flap, -1.2, 1.2);
     const sweep = clamp(wPose.sweep, -0.4, 1.2);
+    const openT = clamp(spread, 0, 1);
     const shoulderOff = spec.id === 'penguin' ? 13.5 : 10.6;
-    const lenMul = spec.id === 'penguin' ? 16.5 : 26.5;
+    const lenMul = spec.id === 'penguin' ? 16.5 : 24.5;
     for (const side of [1, -1] as const) {
-      const wingLiftRoot = spec.id === 'penguin' ? -1.5 : 2.0 + Math.max(0, spread - 0.35) * 5.5;
-      const root = add3(add3(shoulderBase, wOut, side * shoulderOff), wUp, wingLiftRoot);
-      const outReach = (spec.id === 'duck' ? 6.0 : 4.5) + spread * lenMul;
-      const dropY = spec.id === 'penguin'
-        ? -12.5 * (1 - spread * 0.72) + flap * 10.5
-        : mix(-11.5, 16.5, clamp(spread, 0, 1)) + flap * 14.5;
-      const backShift = 5.0 + sweep * 9.5;
-      const midPt = add3(add3(add3(root, wOut, side * (outReach * 0.50)), wUp, dropY * 0.55), wBack, backShift * 0.45);
-      const tipPt = add3(add3(add3(root, wOut, side * outReach), wUp, dropY), wBack, backShift);
-      wings.push({
-        side,
-        pts: [root, midPt, tipPt],
-        radii: spec.id === 'penguin' ? [5.0, 5.4, 2.8] : spread > 0.55 ? [6.2, 8.6, 4.6] : [5.2, 6.2, 2.9],
-      });
+      if (spec.id === 'duck') {
+        // Pitterpat duck.rs folded contour -> soar.rs broad gull-wing dihedral + forward wrist sweep so side flight reads unmistakably!
+        const lenMulDuck = 40.0;
+        const root = add3(add3(shoulderBase, wOut, side * mix(9.4, 11.2, openT)), wUp, mix(1.2, 6.2, openT));
+        const foldOut = 2.8 + spread * lenMulDuck;
+        // Keep soaring wings gracefully arched well above the back even during down-glide crossings
+        const dihedralLift = 27.5 * openT;
+        const flapAmp = 16.0 * openT;
+        const dropY = mix(-3.6, dihedralLift, openT) + flap * flapAmp;
+        const wristFwd = 10.5 * openT;
+        const backShift = mix(15.5, 16.0 + sweep * 12.0, openT);
+        const midPt = add3(
+          add3(add3(root, wOut, side * (foldOut * 0.46)), wUp, Math.max(11.0 * openT, dropY * 0.68 + 6.0 * openT)),
+          wBack,
+          -wristFwd,
+        );
+        const tipPt = add3(add3(add3(root, wOut, side * foldOut), wUp, Math.max(16.0 * openT, dropY)), wBack, backShift);
+        wings.push({
+          side,
+          pts: [root, midPt, tipPt],
+          radii: openT > 0.35 ? [6.8, 9.2, 4.8] : [4.4, 5.2, 2.4],
+        });
+      } else {
+        const root = add3(add3(shoulderBase, wOut, side * shoulderOff), wUp, -1.5);
+        const outReach = 4.5 + spread * lenMul;
+        const dropY = -12.5 * (1 - spread * 0.72) + flap * 10.5;
+        const backShift = 5.0 + sweep * 9.5;
+        const midPt = add3(add3(add3(root, wOut, side * (outReach * 0.50)), wUp, dropY * 0.55), wBack, backShift * 0.45);
+        const tipPt = add3(add3(add3(root, wOut, side * outReach), wUp, dropY), wBack, backShift);
+        wings.push({
+          side,
+          pts: [root, midPt, tipPt],
+          radii: [5.0, 5.4, 2.8],
+        });
+      }
     }
   }
 
@@ -761,18 +798,30 @@ function solveCatRig(pose: CatRigPose, speciesId: CursorPetSpecies = 'cat'): Res
     };
   } else {
     const flap = pose.swim?.finFlap ?? 0;
+    const bank = pose.swim?.bank ?? 0;
     const chWorld = xf.pt(ch);
     const finOut = xf.vec(v3(1, 0, 0));
     const finBack = xf.vec(v3(0, 0, -1));
     const finUp = xf.vec(v3(0, 1, 0));
-    earLAnchors = {
-      base: add3(add3(chWorld, finOut, 15), finUp, -3),
-      tip: add3(add3(add3(chWorld, finOut, 27 + flap * 4), finBack, 11 + flap * 3), finUp, -5),
-    };
-    earRAnchors = {
-      base: add3(add3(chWorld, finOut, -15), finUp, -3),
-      tip: add3(add3(add3(chWorld, finOut, -27 - flap * 4), finBack, 11 - flap * 3), finUp, -5),
-    };
+    if (spec.isPredatorSwimmer) {
+      earLAnchors = {
+        base: add3(add3(chWorld, finOut, 14), finUp, -4),
+        tip: add3(add3(add3(chWorld, finOut, 31), finBack, 14 + flap * 1.8), finUp, -5.5 + flap * 2.2 - bank * 7.5),
+      };
+      earRAnchors = {
+        base: add3(add3(chWorld, finOut, -14), finUp, -4),
+        tip: add3(add3(add3(chWorld, finOut, -31), finBack, 14 - flap * 1.8), finUp, -5.5 - flap * 2.2 + bank * 7.5),
+      };
+    } else {
+      earLAnchors = {
+        base: add3(add3(chWorld, finOut, 15), finUp, -3),
+        tip: add3(add3(add3(chWorld, finOut, 26 + flap * 4.5), finBack, 10 + flap * 3.2), finUp, -4.5),
+      };
+      earRAnchors = {
+        base: add3(add3(chWorld, finOut, -15), finUp, -3),
+        tip: add3(add3(add3(chWorld, finOut, -26 - flap * 4.5), finBack, 10 - flap * 3.2), finUp, -4.5),
+      };
+    }
   }
 
   // Species optional appendages (snout tip, horns, beard, vocal sac, frog eye domes)
@@ -853,11 +902,12 @@ function solveCatRig(pose: CatRigPose, speciesId: CursorPetSpecies = 'cat'): Res
   }
   const swimSpinePts: Vec3[] = [];
   if (spec.locomotion === 'swimmer') {
+    const waveScale = spec.isPredatorSwimmer ? 2.4 : 5.2;
     for (let i = 0; i <= 7; i++) {
       const u = i / 7;
       let pt = sampleQuad3(pelvisW, midW, chestW, u);
       if (swimWaveAmp > 0.001) {
-        pt = add3(pt, xf.dir(sideFlat), Math.sin(swimWavePhase - u * 2.4) * swimWaveAmp * 5.2);
+        pt = add3(pt, xf.dir(sideFlat), Math.sin(swimWavePhase - u * 2.4) * swimWaveAmp * waveScale);
       }
       swimSpinePts.push(pt);
     }
@@ -1239,7 +1289,7 @@ export class CatSdfWorkspace {
     if (spec.hasSharkFins) {
       const waveOff = (u: number) =>
         rig.spec.locomotion === 'swimmer'
-          ? Math.sin((pose.swim?.wavePhase ?? 0) - u * 2.4) * (pose.swim?.waveAmp ?? 0.25) * 5.2
+          ? Math.sin((pose.swim?.wavePhase ?? 0) - u * 2.4) * (pose.swim?.waveAmp ?? 0.25) * 2.4
           : 0;
       const dorsalSteps = 6;
       for (let s = 0; s < dorsalSteps; s++) {
@@ -1299,14 +1349,24 @@ export class CatSdfWorkspace {
       const start = this.blobCount;
       const [p0, p1, p2] = wg.pts;
       const wDir = norm3(sub3(p2, p0), torsoSide);
-      const wFlat = rig.backDir;
-      const wWidth = norm3(cross3(wDir, wFlat), torsoFwd);
-      const segs = 5;
+      const wFlat = spec.id === 'duck' ? norm3(cross3(torsoFwd, wDir), rig.backDir) : rig.backDir;
+      const wWidth = spec.id === 'duck' ? norm3(cross3(wDir, wFlat), torsoFwd) : norm3(cross3(wDir, wFlat), torsoFwd);
+      const segs = spec.id === 'duck' ? 6 : 5;
       for (let s = 0; s < segs; s++) {
         const u = s / (segs - 1);
         const pt = sampleQuad3(p0, p1, p2, u);
         const rRad = u < 0.5 ? mix(wg.radii[0], wg.radii[1], u * 2) : mix(wg.radii[1], wg.radii[2], (u - 0.5) * 2);
-        pushOriented(wingPart, pt, wDir, wFlat, wWidth, rRad * 1.12, rRad * 0.45, rRad * 0.96, floorY);
+        pushOriented(
+          wingPart,
+          pt,
+          wDir,
+          wFlat,
+          wWidth,
+          rRad * (spec.id === 'duck' ? 1.28 : 1.12),
+          rRad * (spec.id === 'duck' ? 0.56 : 0.45),
+          rRad * (spec.id === 'duck' ? 1.12 : 0.96),
+          floorY,
+        );
       }
       this.ranges.push({ part: wingPart, start, end: this.blobCount - 1, rimKind: 4 });
     }
@@ -1785,8 +1845,127 @@ export class CatSdfWorkspace {
     return best;
   }
 
-  private renderShadow(ctx: CanvasRenderingContext2D, pose: CatRigPose) {
-    const shAlpha = clamp(pose.shadow.alpha, 0, 1) * 0.16;
+  private renderDen(
+    ctx: CanvasRenderingContext2D,
+    den: NonNullable<CatRenderExtras['den']>,
+    layer: 'back' | 'front',
+  ) {
+    const open = clamp(den.open, 0, 1.15);
+    if (open <= 0.02) return;
+    const rx = (den.wide ?? 34) * open;
+    const ry = rx * CAT_SIN_EL;
+    const isPond = den.kind === 'pond';
+    const rim = isPond ? '#d9f3fb' : '#f6c6dc';
+    const light = isPond ? '#a6ddf3' : '#d99ac4';
+    const dark = isPond ? '#7dbfe8' : '#9a6fa6';
+    const traceRippled = (mul: number, a0: number, a1: number) => {
+      const segs = 36;
+      const steps = Math.max(8, Math.round((segs * Math.abs(a1 - a0)) / TAU));
+      for (let i = 0; i <= steps; i++) {
+        const ang = a0 + ((a1 - a0) * i) / steps;
+        const wob = 1 + 0.045 * Math.sin(ang * 5 + den.phase);
+        const px = Math.cos(ang) * rx * mul * wob;
+        const py = Math.sin(ang) * ry * mul * wob;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+    };
+
+    ctx.save();
+    if (layer === 'back') {
+      ctx.globalAlpha = clamp(open * 1.15, 0, 1) * 0.96;
+      if (!isPond) {
+        // Pitterpat anemone den: lush soft coral/lilac rounded tentacles around the rim
+        const tentN = 14;
+        for (let i = 0; i < tentN; i++) {
+          const ang = (i / tentN) * TAU;
+          const sway = Math.sin(den.phase * 1.4 + i * 1.1) * 2.2;
+          const bx = Math.cos(ang) * rx * 0.94;
+          const by = Math.sin(ang) * ry * 0.94;
+          const len = (11.5 + 3.0 * Math.sin(i * 2.3)) * open;
+          const tx = bx + Math.cos(ang) * len * 0.65 + sway;
+          const ty = by - len * 0.85 + Math.sin(ang) * len * 0.25;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.quadraticCurveTo((bx + tx) * 0.5 + sway * 0.5, (by + ty) * 0.5 - 2, tx, ty);
+          ctx.lineWidth = 7.4 * open;
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = i % 2 === 0 ? '#e59ac4' : '#c988ba';
+          ctx.stroke();
+          ctx.lineWidth = 3.2 * open;
+          ctx.strokeStyle = '#ffd6e6';
+          ctx.stroke();
+        }
+      }
+
+      ctx.beginPath();
+      traceRippled(1.18, 0, TAU);
+      ctx.closePath();
+      ctx.fillStyle = rim;
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = isPond ? '#6c9fc4' : '#8d5b86';
+      ctx.stroke();
+
+      ctx.beginPath();
+      traceRippled(0.98, 0, TAU);
+      ctx.closePath();
+      const grad = typeof ctx.createLinearGradient === 'function' ? ctx.createLinearGradient(0, -ry, 0, ry) : null;
+      if (grad) {
+        grad.addColorStop(0, light);
+        grad.addColorStop(1, dark);
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = light;
+      }
+      ctx.fill();
+
+      ctx.beginPath();
+      traceRippled(0.62 + 0.05 * Math.sin(den.phase * 1.4), 0, TAU);
+      ctx.closePath();
+      ctx.strokeStyle = rim;
+      ctx.globalAlpha = clamp(open, 0, 1) * 0.65;
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+    } else if (isPond) {
+      // Flat water foam lip only (submerged lower body is clipped cleanly above the ellipse arc - zero tub/bucket!)
+      ctx.globalAlpha = clamp(open, 0, 1) * 0.88;
+      ctx.beginPath();
+      traceRippled(1.03, 0.08, Math.PI - 0.08);
+      ctx.strokeStyle = rim;
+      ctx.lineWidth = 3.0;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.beginPath();
+      traceRippled(0.96, 0.22, Math.PI - 0.22);
+      ctx.strokeStyle = '#6aa9d4';
+      ctx.globalAlpha = clamp(open, 0, 1) * 0.48;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    } else {
+      // Front soft anemone tentacles curling around resting clownfish
+      ctx.globalAlpha = clamp(open, 0, 1) * 0.88;
+      for (const ang of [0.55, 1.15, 1.98, 2.58]) {
+        const bx = Math.cos(ang) * rx * 0.88;
+        const by = Math.sin(ang) * ry * 0.88;
+        const sway = Math.sin(den.phase * 1.4 + ang * 2.0) * 1.8;
+        ctx.beginPath();
+        ctx.moveTo(bx, by + 3);
+        ctx.quadraticCurveTo(bx + sway, by - 4, bx + sway * 1.3, by - 8.5 * open);
+        ctx.lineWidth = 6.2 * open;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#e59ac4';
+        ctx.stroke();
+        ctx.lineWidth = 2.8 * open;
+        ctx.strokeStyle = '#ffd9e8';
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  private renderShadow(ctx: CanvasRenderingContext2D, pose: CatRigPose, theme: 'light' | 'dark' = 'light') {
+    const shAlpha = clamp(pose.shadow.alpha, 0, 1) * (theme === 'dark' ? 0.36 : 0.16);
     if (shAlpha <= 0.002) return;
     const sc = pose.shadow.scale ?? 1;
     const rx0 = pose.root.x;
@@ -4050,56 +4229,116 @@ export class CatSdfWorkspace {
       }
     }
 
-    // Mouth / Frog Wide Smile / Calling Open Mouth
+    // Mouth / Frog Wide Smile / Bold Shark Toothy Jaws / Calling Open Mouth
     const mOpen = clamp(pose.mouth.open, 0, 1.15);
-    const mDecal = rig.snoutTip
-      ? makePointDecal(add3(rig.snoutTip, rig.headAxes.y, -2.8), spec.snout.r1 * 0.85, 1 << PART_SKULL)
-      : makeSurfaceDecal(0, spec.mouth.el);
-    const mCenter = mDecal(0, 0);
-    if (mOpen > 0.04) {
-      if (mCenter.facing > 0.06) {
-        const rx = mix(2.8, 7.6, Math.sqrt(Math.min(1, mOpen))) * spec.mouth.smileWidth;
-        const ry = 12 * mOpen;
-        const mPts: DecalPt[] = [];
-        for (let k = 0; k < 20; k++) {
-          const ang = (k / 20) * TAU;
-          const s = Math.sin(ang);
-          mPts.push(mDecal(Math.cos(ang) * rx * (s < 0 ? 1 - 0.1 * s * s : 1), 3.0 - 1.5 * mOpen + s * (s > 0 ? 2.1 * mOpen : ry)));
-        }
-        const okPts = mPts.filter((p) => p.ok);
-        if (okPts.length >= 3) {
-          ctx.fillStyle = palette.mouth;
+    if (spec.id === 'shark' && mOpen > 0.08) {
+      // Anchor shark jaw directly on the underside of head behind snout tip so teeth stay bold & legible
+      const jawWorld = rig.headPoint(0, -5.8, 17.5);
+      const jawScr = projectIsoPoint(jawWorld);
+      const jawRight = rig.headAxes.x;
+      const jawUp = rig.headAxes.y;
+      const jawFwd = rig.headAxes.z;
+      const rRightScr = projectIsoPoint(add3(jawWorld, jawRight, 1));
+      const rUpScr = projectIsoPoint(add3(jawWorld, jawUp, 1));
+      const fwdScr = projectIsoPoint(add3(jawWorld, jawFwd, 1));
+      // Only show shark teeth when mouth isn't facing steeply behind/upside-down away from camera
+      const jawVisible = fwdScr.depth - jawScr.depth > -0.35 && rUpScr.y - jawScr.y < 0.35;
+      if (jawVisible) {
+        const wSpan = (9.5 + 3.2 * mOpen) * spec.mouth.smileWidth * 0.72;
+        const hSpan = 3.2 + 8.6 * mOpen;
+        const sideAxis = norm3(v3(rRightScr.x - jawScr.x, rRightScr.y - jawScr.y, 0), v3(1, 0, 0));
+        const upAxis = v3(0, -1, 0);
+        const pt2 = (u: number, v: number) => ({
+          x: jawScr.x + sideAxis.x * u + upAxis.x * v,
+          y: jawScr.y + sideAxis.y * u + upAxis.y * v,
+        });
+        const topLeft = pt2(-wSpan, 1.8);
+        const topRight = pt2(wSpan, 1.8);
+        const botMid = pt2(0, -hSpan);
+        const topMid = pt2(0, 3.0);
+
+        ctx.beginPath();
+        ctx.moveTo(topLeft.x, topLeft.y);
+        ctx.quadraticCurveTo(topMid.x, topMid.y, topRight.x, topRight.y);
+        ctx.quadraticCurveTo(botMid.x, botMid.y, topLeft.x, topLeft.y);
+        ctx.closePath();
+        ctx.fillStyle = '#4e2436';
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = '#2d1c27';
+        ctx.stroke();
+
+        // Crisp upper row of bold white triangular shark teeth
+        ctx.fillStyle = '#ffffff';
+        const upCount = 5;
+        for (let t = 0; t < upCount; t++) {
+          const f = (t + 0.5) / upCount;
+          const u = mix(-wSpan * 0.80, wSpan * 0.80, f);
+          const arch = 2.0 + 1.2 * (1 - (2 * f - 1) ** 2);
+          const pL = pt2(u - 1.55, arch + 0.2);
+          const pTip = pt2(u, arch - Math.min(5.2, 2.8 + mOpen * 2.2));
+          const pR = pt2(u + 1.55, arch + 0.2);
           ctx.beginPath();
-          okPts.forEach((p, idx) => (idx ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+          ctx.moveTo(pL.x, pL.y);
+          ctx.lineTo(pTip.x, pTip.y);
+          ctx.lineTo(pR.x, pR.y);
           ctx.closePath();
           ctx.fill();
-          if (spec.id === 'shark' && mOpen > 0.28) {
-            ctx.fillStyle = '#ffffff';
-            for (let t = -3; t <= 3; t++) {
-              const pL = mDecal((t - 0.35) * 1.35, 2.0);
-              const pTip = mDecal(t * 1.35, 0.2);
-              const pR = mDecal((t + 0.35) * 1.35, 2.0);
-              if (pL.ok && pTip.ok && pR.ok) {
-                ctx.beginPath();
-                ctx.moveTo(pL.x, pL.y);
-                ctx.lineTo(pTip.x, pTip.y);
-                ctx.lineTo(pR.x, pR.y);
-                ctx.closePath();
-                ctx.fill();
-              }
-            }
+        }
+        // Crisp lower row of bold white triangular shark teeth when jaws open wide
+        if (mOpen > 0.34) {
+          const lowCount = 4;
+          for (let t = 0; t < lowCount; t++) {
+            const f = (t + 0.5) / lowCount;
+            const u = mix(-wSpan * 0.68, wSpan * 0.68, f);
+            const curve = 1 - (2 * f - 1) ** 2;
+            const baseV = mix(0.4, -hSpan + 2.0, curve);
+            const pL = pt2(u - 1.4, baseV - 0.8);
+            const pTip = pt2(u, baseV + Math.min(4.4, 2.2 + mOpen * 1.8));
+            const pR = pt2(u + 1.4, baseV - 0.8);
+            ctx.beginPath();
+            ctx.moveTo(pL.x, pL.y);
+            ctx.lineTo(pTip.x, pTip.y);
+            ctx.lineTo(pR.x, pR.y);
+            ctx.closePath();
+            ctx.fill();
           }
         }
       }
-    } else if ((spec.billSnout || !isCat) && mCenter.facing > 0.10) {
-      const wHalf = 4.6 * spec.mouth.smileWidth * (spec.billSnout && spec.snout.wideMuzzle ? 1.45 : 1.0);
-      const smilePts: DecalPt[] = [];
-      for (let k = -4; k <= 4; k++) {
-        const t = k / 4;
-        smilePts.push(mDecal(t * wHalf, t * t * (spec.billSnout ? 0.5 : 1.4) - 0.4));
+    } else {
+      const mDecal = rig.snoutTip
+        ? makePointDecal(add3(rig.snoutTip, rig.headAxes.y, -2.8), spec.snout.r1 * 0.85, 1 << PART_SKULL)
+        : makeSurfaceDecal(0, spec.mouth.el);
+      const mCenter = mDecal(0, 0);
+      if (mOpen > 0.04) {
+        if (mCenter.facing > 0.06) {
+          const rx = mix(2.8, 7.6, Math.sqrt(Math.min(1, mOpen))) * spec.mouth.smileWidth;
+          const ry = 12 * mOpen;
+          const mPts: DecalPt[] = [];
+          for (let k = 0; k < 20; k++) {
+            const ang = (k / 20) * TAU;
+            const s = Math.sin(ang);
+            mPts.push(mDecal(Math.cos(ang) * rx * (s < 0 ? 1 - 0.1 * s * s : 1), 3.0 - 1.5 * mOpen + s * (s > 0 ? 2.1 * mOpen : ry)));
+          }
+          const okPts = mPts.filter((p) => p.ok);
+          if (okPts.length >= 3) {
+            ctx.fillStyle = palette.mouth;
+            ctx.beginPath();
+            okPts.forEach((p, idx) => (idx ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+      } else if ((spec.billSnout || !isCat) && mCenter.facing > 0.10) {
+        const wHalf = 4.6 * spec.mouth.smileWidth * (spec.billSnout && spec.snout.wideMuzzle ? 1.45 : 1.0);
+        const smilePts: DecalPt[] = [];
+        for (let k = -4; k <= 4; k++) {
+          const t = k / 4;
+          smilePts.push(mDecal(t * wHalf, t * t * (spec.billSnout ? 0.5 : 1.4) - 0.4));
+        }
+        ctx.strokeStyle = palette.rim;
+        strokeDecal(smilePts, false, spec.billSnout ? 1.55 : 1.15);
       }
-      ctx.strokeStyle = palette.rim;
-      strokeDecal(smilePts, false, spec.billSnout ? 1.55 : 1.15);
     }
 
     if (spec.hasWhiskers) {
@@ -4441,8 +4680,29 @@ export class CatSdfWorkspace {
     ctx.translate(x, y);
     ctx.scale(rigScale, rigScale);
 
-    // 1. Ground Shadow under feet (runs BEFORE fillBlobHulls so shadow doesn't overwrite 3D hullSup)
-    this.renderShadow(ctx, pose);
+    // 1. Ground Shadow under feet + optional Pitterpat Pond / Anemone Den (runs BEFORE fillBlobHulls)
+    if (extras.den) {
+      this.renderDen(ctx, extras.den, 'back');
+    } else if (speciesId === 'shark' && rc.effectiveTheme === 'dark' && (pose.root.y <= -2 || Math.abs(pose.root.roll) > 0.14)) {
+      // Subtle cool seabed caustic tint underneath resting shark on dark theme so it feels grounded
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(0, 5, 52, 13.5, 0, 0, TAU);
+      const seaGrad = typeof ctx.createRadialGradient === 'function'
+        ? ctx.createRadialGradient(0, 5, 6, 0, 5, 52)
+        : null;
+      if (seaGrad) {
+        seaGrad.addColorStop(0, 'rgba(148, 210, 248, 0.34)');
+        seaGrad.addColorStop(0.55, 'rgba(105, 175, 224, 0.18)');
+        seaGrad.addColorStop(1, 'rgba(96, 165, 210, 0)');
+        ctx.fillStyle = seaGrad;
+      } else {
+        ctx.fillStyle = 'rgba(148, 210, 248, 0.24)';
+      }
+      ctx.fill();
+      ctx.restore();
+    }
+    this.renderShadow(ctx, pose, rc.effectiveTheme);
 
     const renderPawImpact = (layer: 'back' | 'front') => {
       if (extras.swatImpactAlpha <= 0.01) return;
@@ -4489,6 +4749,22 @@ export class CatSdfWorkspace {
     this.fillBlobHulls();
     this.composeSdf(rig, pose);
 
+    const pondSubmergeClip =
+      extras.den?.kind === 'pond' && (pose.denSubmerge ?? 0) > 0.12 && typeof ctx.clip === 'function';
+    if (pondSubmergeClip && extras.den) {
+      const denOpen = clamp(extras.den.open, 0, 1.15);
+      const rxP = (extras.den.wide ?? 34) * denOpen * 1.05;
+      const ryP = rxP * CAT_SIN_EL;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(-220, -240);
+      ctx.lineTo(220, -240);
+      ctx.lineTo(220, ryP * 0.48);
+      ctx.quadraticCurveTo(0, ryP * 1.42, -220, ryP * 0.48);
+      ctx.closePath();
+      ctx.clip();
+    }
+
     // 3. Light-mode ultra-subtle paper boundary
     if (rc.effectiveTheme === 'light') {
       ctx.fillStyle = '#c7cbd3';
@@ -4501,15 +4777,15 @@ export class CatSdfWorkspace {
     this.traceSmoothLoops(ctx, this.extractContours(this.mergedGrid, RIG_OUTLINE, 6));
     ctx.fill();
 
-    // 5. Solid Continuous Coat Base Fill (+ crisp subtle outline on near-white coats so white wings never vanish into border)
+    // 5. Solid Continuous Coat Base Fill (+ crisp outline on light/duck coats so white wings never vanish into border)
     const furContours = this.extractContours(this.mergedGrid, 0, 1);
     ctx.fillStyle = palette.fur;
     this.traceSmoothLoops(ctx, furContours);
     ctx.fill();
-    if (palette.furRgb[0] > 235 && palette.furRgb[1] > 230 && palette.furRgb[2] > 225) {
+    if (speciesId === 'duck' || (palette.furRgb[0] > 235 && palette.furRgb[1] > 230 && palette.furRgb[2] > 225)) {
       ctx.strokeStyle = palette.rim;
-      ctx.lineWidth = Math.max(0.95, 1.05 / Math.max(0.3, rigScale));
-      ctx.globalAlpha = 0.34;
+      ctx.lineWidth = Math.max(1.15, 1.3 / Math.max(0.3, rigScale));
+      ctx.globalAlpha = speciesId === 'duck' ? 0.62 : 0.34;
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
@@ -4535,6 +4811,12 @@ export class CatSdfWorkspace {
     this.renderFace(ctx, rig, pose, palette, rigScale);
     this.renderInteriorRims(ctx, rig, palette, rigScale, coatId, speciesId);
     this.renderSpeciesProp(ctx, rig, pose);
+    if (pondSubmergeClip) {
+      ctx.restore();
+    }
+    if (extras.den && (pose.denSubmerge ?? 0) > 0.08) {
+      this.renderDen(ctx, extras.den, 'front');
+    }
 
     // 8. World/Screen Interaction & Motion FX anchored in Rig Space
     const waistScr = projectIsoPoint(rig.mid);

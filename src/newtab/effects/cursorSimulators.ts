@@ -1761,7 +1761,7 @@ export class ShockwaveEngine {
 /* -------------------------------------------------------------------------- */
 
 interface CatFloatFx {
-  kind: 'z' | 'heart' | 'spark' | 'bubble';
+  kind: 'z' | 'heart' | 'spark' | 'bubble' | 'dust' | 'note' | 'bang' | 'ripple' | 'droplet';
   x: number;
   y: number;
   vx: number;
@@ -1962,7 +1962,7 @@ function makeDefaultPoseForSpecies(speciesId: CursorPetSpecies): CatRigPose {
     p.legBL = { x: 8.2, y: 0, z: 2.4, curl: 0 };
     p.legBR = { x: -8.2, y: 0, z: 2.4, curl: 0 };
     p.tail = { lift: 32 * CAT_DEG, side: 0, curlUp: 18 * CAT_DEG, curlSide: 0, wave: 0, phase: 0, ground: 0 };
-    p.wings = { spread: 0.14, flap: 0, sweep: 0.15 };
+    p.wings = { spread: 0, flap: 0, sweep: 0 };
     return p;
   }
   if (speciesId === 'penguin') {
@@ -2095,19 +2095,19 @@ function buildBipedWaddlePose(cycle: number, isRun: boolean, speciesId: 'duck' |
   const a = cycle * CAT_TAU;
   const sway = Math.sin(a);
   if (speciesId === 'duck' && isRun) {
-    // True Duck Airborne Flight: soar high above shadow with broad flapping wings and clearly trailing webbed feet!
+    // Fallback flight pose (actual flight height/wings/bank are smoothly driven by the glider controller)
     const flap = Math.sin(a * 2.2);
-    p.root.y += 40 + 4.5 * Math.sin(a);
-    p.root.pitch = 0.14;
-    p.pelvis.z = -12.5;
-    p.chest.z = 11.5;
-    p.head = { x: 0, y: 42.5, z: 21.5, yaw: 0, pitch: -0.12, roll: 0 };
-    p.legBL = { x: 6.2, y: 11.0, z: -26.5, curl: 0.15 };
-    p.legBR = { x: -6.2, y: 11.0, z: -26.5, curl: 0.15 };
+    p.root.y += 38 + 2.8 * Math.sin(a);
+    p.root.pitch = 0.08;
+    p.pelvis.z = -12.0;
+    p.chest.z = 11.0;
+    p.head = { x: 0, y: 42.5, z: 21.0, yaw: 0, pitch: -0.10, roll: 0 };
+    p.legBL = { x: 6.0, y: 9.5, z: -23.5, curl: 0.25 };
+    p.legBR = { x: -6.0, y: 9.5, z: -23.5, curl: 0.25 };
     p.wings = {
-      spread: 1.22,
-      flap: 0.25 + flap * 0.65,
-      sweep: 0.30,
+      spread: 1.05,
+      flap: flap * 0.72,
+      sweep: 0.16,
     };
     p.tail.lift = 14 * CAT_DEG;
     p.shadow.scale = 0.58;
@@ -2135,11 +2135,11 @@ function buildBipedWaddlePose(cycle: number, isRun: boolean, speciesId: 'duck' |
   p.head.roll = -sway * 0.10;
   if (speciesId === 'duck') {
     p.wings = {
-      spread: 0.38,
-      flap: Math.sin(a) * 0.28,
-      sweep: 0.18,
+      spread: 0,
+      flap: Math.sin(a) * 0.08,
+      sweep: 0,
     };
-    p.tail.side = sway * 0.35;
+    p.tail.side = sway * 0.38;
   } else {
     p.wings = {
       spread: 0.38,
@@ -2269,7 +2269,7 @@ function resolveIdleSpeechText(
     if (speciesId === 'sheep') return 'BAA!';
     if (speciesId === 'cow') return 'MOO!';
     if (speciesId === 'mouse') return swatKind === 'both' ? 'SPIN!' : 'WASH!';
-    if (speciesId === 'duck') return 'FLAP!';
+    if (speciesId === 'duck') return swatKind === 'both' ? 'FLAP!' : 'PECK!';
     if (speciesId === 'penguin') return swatKind === 'both' ? 'HAPPY!' : 'SLIDE!';
     if (speciesId === 'shark') return swatKind === 'both' ? 'BREACH!' : 'CHOMP!';
     if (speciesId === 'axolotl') return swatKind === 'both' ? 'STAR!' : 'BOOP!';
@@ -2282,9 +2282,24 @@ function resolveIdleSpeechText(
   if (speciesId === 'capybara') return activeIdle === 'chase-tail' ? 'ZEN...' : 'CHILL...';
   if (speciesId === 'goat') return activeIdle === 'chase-tail' ? 'STIFF!' : 'BLEAT!';
   if (speciesId === 'mouse') return activeIdle === 'chase-tail' ? 'NIBBLE!' : 'SQUEAK!';
-  if (speciesId === 'duck') return activeIdle === 'chase-tail' ? 'DABBLE!' : 'QUACK!';
+  if (speciesId === 'duck') {
+    if (activeIdle === 'chase-tail') return 'DABBLE!';
+    if (activeIdle === 'shake') return 'WAGGLE!';
+    if (activeIdle === 'stretch') return 'PREEN!';
+    return 'QUACK!';
+  }
   if (speciesId === 'penguin') return activeIdle === 'chase-tail' ? 'PEBBLE!' : 'NOOT!';
-  if (speciesId === 'shark') return activeIdle === 'chase-tail' ? 'CIRCLE!' : 'CHOMP!';
+  if (speciesId === 'shark') {
+    if (activeIdle === 'chase-tail') return 'CIRCLE!';
+    if (activeIdle === 'shake') return 'PEEK!';
+    if (activeIdle === 'stretch') return 'BOOP!';
+    return 'SMILE!';
+  }
+  if (speciesId === 'clownfish') {
+    if (activeIdle === 'shake') return 'PEEK!';
+    if (activeIdle === 'stretch') return 'FAN!';
+    return 'BLUB!';
+  }
   if (speciesId === 'axolotl') return activeIdle === 'chase-tail' ? 'WAVE!' : 'BURP!';
   if (speciesId === 'tortoise') return activeIdle === 'chase-tail' ? 'SPIN!' : 'MUNCH!';
   return undefined;
@@ -3224,8 +3239,33 @@ export class CatCompanionEngine {
   private lastSleepZAt = 0;
   private lastHappyFxAt = 0;
   private lastSwimBubbleAt = 0;
+  private lastWakeRippleAt = 0;
+  private lastIdleGlyphAt = 0;
   private earTwitchUntil = 0;
   private nextEarTwitchAt = 0;
+  private swatSplashIn = false;
+
+  // Pitterpat swim.rs hydrodynamic state
+  private swimBank = 0;
+  private swimNose = 0;
+  private swimEffort = 0.16;
+  private swimPhase = 0;
+  private swimSleek = 0;
+  private swimKicking = true;
+  private swimPrevSpeed = 0;
+
+  // Pitterpat glide.rs / soar.rs flight controller (duck)
+  private gliderUp = false;
+  private gliderAloft = 0;
+  private gliderHeight = 0;
+  private gliderClimb = 0;
+  private gliderBank = 0;
+  private gliderNose = 0;
+  private gliderEffort = 0;
+  private gliderPhase = 0;
+  private gliderWorking = true;
+  private gliderAge = 0;
+  private gliderPrevSpeed = 0;
 
   private feet: Partial<Record<CatLegKey, FootPinState>> = {};
   private poseShown = new Float64Array(POSE_FLAT_MAP.length);
@@ -3328,8 +3368,29 @@ export class CatCompanionEngine {
     this.lastSleepZAt = 0;
     this.lastHappyFxAt = 0;
     this.lastSwimBubbleAt = 0;
+    this.lastWakeRippleAt = 0;
+    this.lastIdleGlyphAt = 0;
     this.earTwitchUntil = 0;
     this.nextEarTwitchAt = 0;
+    this.swatSplashIn = false;
+    this.swimBank = 0;
+    this.swimNose = 0;
+    this.swimEffort = 0.16;
+    this.swimPhase = 0;
+    this.swimSleek = 0;
+    this.swimKicking = true;
+    this.swimPrevSpeed = 0;
+    this.gliderUp = false;
+    this.gliderAloft = 0;
+    this.gliderHeight = 0;
+    this.gliderClimb = 0;
+    this.gliderBank = 0;
+    this.gliderNose = 0;
+    this.gliderEffort = 0;
+    this.gliderPhase = 0;
+    this.gliderWorking = true;
+    this.gliderAge = 0;
+    this.gliderPrevSpeed = 0;
     this.resetFeet();
     this.poseInit = false;
     this.poseTrans = null;
@@ -3344,8 +3405,52 @@ export class CatCompanionEngine {
   }
 
   private spawnFx(kind: CatFloatFx['kind'], x: number, y: number, vx: number, vy: number, maxLife: number, size: number) {
-    if (this.floatFx.length >= 28) this.floatFx.shift();
+    if (this.floatFx.length >= 44) this.floatFx.shift();
     this.floatFx.push({ kind, x, y, vx, vy, life: 0, maxLife, size });
+  }
+
+  private spawnSplashBurst(x: number, y: number, scale: number, includeBubbles: boolean, count = 6) {
+    this.spawnFx('ripple', x, y, 0, 0, 680, 18 * scale);
+    for (let i = 0; i < count; i++) {
+      const spread = ((i / Math.max(1, count - 1)) - 0.5) * 2;
+      this.spawnFx(
+        'droplet',
+        x + spread * 14 * scale,
+        y - 4 * scale,
+        spread * (52 + Math.random() * 28) * scale,
+        -(92 + Math.random() * 48) * scale,
+        560,
+        (3.2 + Math.random() * 1.4) * scale,
+      );
+    }
+    if (includeBubbles) {
+      for (let i = 0; i < 4; i++) {
+        this.spawnFx(
+          'bubble',
+          x + (i - 1.5) * 10 * scale,
+          y - 6 * scale - (i % 2) * 5 * scale,
+          (Math.random() - 0.5) * 24 * scale,
+          -(34 + Math.random() * 22) * scale,
+          920,
+          (3.6 + Math.random() * 2.0) * scale,
+        );
+      }
+    }
+  }
+
+  private spawnDustPuffs(x: number, y: number, scale: number, count = 3) {
+    for (let i = 0; i < count; i++) {
+      const ang = (i / Math.max(1, count)) * CAT_TAU + Math.random() * 0.6;
+      this.spawnFx(
+        'dust',
+        x + Math.cos(ang) * 12 * scale,
+        y - 2 * scale + Math.sin(ang) * 4 * scale,
+        Math.cos(ang) * (24 + Math.random() * 16) * scale,
+        -(12 + Math.random() * 14) * scale,
+        520,
+        (5.5 + Math.random() * 2.8) * scale,
+      );
+    }
   }
 
   private clearIdleAction() {
@@ -3400,15 +3505,23 @@ export class CatCompanionEngine {
     this.idleAction = chosen;
     this.lastIdleAction = chosen;
     this.idleActionStart = now;
+    const isSpecialTrick =
+      this.currentSpecies === 'shark' || this.currentSpecies === 'duck' || this.currentSpecies === 'clownfish';
     const duration = chosen === 'chase-tail'
-      ? 1350
+      ? (isSpecialTrick ? 2200 : 1350)
       : chosen === 'stretch'
-        ? 1200
+        ? (isSpecialTrick ? 2100 : 1200)
         : chosen === 'meow'
-          ? 1150
-          : 1100;
+          ? (isSpecialTrick ? 1550 : 1150)
+          : (isSpecialTrick ? 1950 : 1100);
     this.idleActionUntil = now + duration;
     this.idleActionDir = Math.random() >= 0.5 ? 1 : -1;
+    this.lastIdleGlyphAt = 0;
+    if (this.currentSpecies === 'duck' && chosen === 'chase-tail' && this.cx > -500) {
+      this.spawnSplashBurst(this.cx, this.cy, 0.85, true, 5);
+    } else if (this.currentSpecies === 'shark' && chosen === 'shake' && this.cx > -500) {
+      this.spawnFx('ripple', this.cx, this.cy, 0, 0, 740, 20);
+    }
     this.triggerPoseTransition(0.2);
   }
 
@@ -3532,10 +3645,11 @@ export class CatCompanionEngine {
 
     this.swatTargetX = x;
     this.swatTargetY = y;
+    this.swatSplashIn = false;
 
+    const fxX = this.cx > -500 ? this.cx : x;
+    const fxY = this.cy > -500 ? this.cy : y;
     if (this.currentSpecies === 'clownfish') {
-      const fxX = this.cx > -500 ? this.cx : x;
-      const fxY = this.cy > -500 ? this.cy : y;
       for (let i = 0; i < 3; i++) {
         this.spawnFx(
           'bubble',
@@ -3546,6 +3660,30 @@ export class CatCompanionEngine {
           950,
           4.2 + (i % 2) * 1.4,
         );
+      }
+      if (kind === 'both') {
+        this.spawnFx('spark', fxX, fxY - 24, 0, -28, 520, 6.0);
+      }
+    } else if (this.currentSpecies === 'shark') {
+      if (kind === 'both') {
+        // Breach leap splash burst (pond + spray droplets; minimal bubbles so silhouette stays crisp)
+        this.spawnSplashBurst(fxX, fxY, _scale, false, 7);
+        this.spawnFx('bubble', fxX - 18 * _scale, fxY - 8 * _scale, -12 * _scale, -26 * _scale, 820, 3.6 * _scale);
+        this.spawnFx('bubble', fxX + 20 * _scale, fxY - 6 * _scale, 14 * _scale, -22 * _scale, 760, 3.2 * _scale);
+      } else {
+        // Torpedo lunge bite impact (crisp splash droplets + bold wake ripple + amber spark at jaws)
+        this.spawnFx('ripple', fxX, fxY + 2 * _scale, 0, 0, 620, 18 * _scale);
+        this.spawnFx('droplet', fxX + Math.sin(this.yaw) * 18 * _scale, fxY - 10 * _scale, Math.sin(this.yaw) * 52 * _scale, -74 * _scale, 520, 4.2 * _scale);
+        this.spawnFx('droplet', fxX + Math.sin(this.yaw) * 10 * _scale, fxY - 12 * _scale, -Math.sin(this.yaw) * 34 * _scale, -68 * _scale, 500, 3.8 * _scale);
+        this.spawnFx('droplet', fxX + Math.sin(this.yaw) * 24 * _scale, fxY - 14 * _scale, Math.sin(this.yaw) * 28 * _scale, -86 * _scale, 540, 3.4 * _scale);
+        this.spawnFx('spark', fxX + Math.sin(this.yaw) * 28 * _scale, fxY - 18 * _scale, 0, -10 * _scale, 520, 8.2 * _scale);
+      }
+    } else if (this.currentSpecies === 'duck') {
+      if (kind === 'both') {
+        this.spawnDustPuffs(fxX, fxY, _scale, 3);
+        this.spawnFx('spark', fxX, fxY - 30 * _scale, 0, -18 * _scale, 520, 6.2 * _scale);
+      } else {
+        this.spawnFx('spark', fxX + Math.sin(this.yaw) * 22 * _scale, fxY - 6 * _scale, Math.sin(this.yaw) * 14 * _scale, -18 * _scale, 460, 7.2 * _scale);
       }
     }
 
@@ -3585,7 +3723,7 @@ export class CatCompanionEngine {
     this.scrollUntil = now + 160;
   }
 
-  private drawFloatFx(ctx: CanvasRenderingContext2D, alphaFactor: number, rgb: Rgb, hiRgb: Rgb) {
+  private drawFloatFx(ctx: CanvasRenderingContext2D, alphaFactor: number, rgb: Rgb, _hiRgb: Rgb) {
     if (this.floatFx.length === 0) return;
     ctx.save();
     for (const fx of this.floatFx) {
@@ -3596,32 +3734,113 @@ export class CatCompanionEngine {
         ctx.font = `700 ${fontSize}px ui-sans-serif, system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = rgba(hiRgb, a * 0.92);
-        ctx.fillText(p > 0.45 ? 'Z' : 'z', fx.x, fx.y);
+        ctx.lineWidth = Math.max(2.2, fontSize * 0.22);
+        ctx.strokeStyle = rgba([30, 41, 59], a * 0.92);
+        const ch = p > 0.45 ? 'Z' : 'z';
+        if (typeof ctx.strokeText === 'function') {
+          ctx.strokeText(ch, fx.x, fx.y);
+        }
+        ctx.fillStyle = rgba([232, 242, 255], a * 0.98);
+        ctx.fillText(ch, fx.x, fx.y);
       } else if (fx.kind === 'heart') {
         const r = fx.size * (0.7 + p * 0.3);
-        ctx.fillStyle = rgba([251, 113, 133], a * 0.95);
         ctx.beginPath();
         ctx.moveTo(fx.x, fx.y + r * 0.35);
         ctx.bezierCurveTo(fx.x - r, fx.y - r * 0.25, fx.x - r * 0.5, fx.y - r, fx.x, fx.y - r * 0.35);
         ctx.bezierCurveTo(fx.x + r * 0.5, fx.y - r, fx.x + r, fx.y - r * 0.25, fx.x, fx.y + r * 0.35);
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = rgba([74, 52, 82], a * 0.82);
+        ctx.stroke();
+        ctx.fillStyle = rgba([255, 148, 178], a * 0.96);
         ctx.fill();
       } else if (fx.kind === 'bubble') {
         const r = fx.size * (0.72 + 0.35 * p);
-        ctx.strokeStyle = rgba(mixRgb(hiRgb, [186, 230, 253], 0.55), a * 0.92);
-        ctx.fillStyle = rgba([224, 242, 254], a * 0.24);
-        ctx.lineWidth = Math.max(1.2, r * 0.24);
+        ctx.strokeStyle = rgba([108, 159, 196], a * 0.95);
+        ctx.fillStyle = rgba([224, 246, 255], a * 0.44);
+        ctx.lineWidth = Math.max(1.3, r * 0.26);
         ctx.beginPath();
         ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = rgba([255, 255, 255], a * 0.85);
+        ctx.fillStyle = rgba([255, 255, 255], a * 0.92);
         ctx.beginPath();
-        ctx.arc(fx.x - r * 0.32, fx.y - r * 0.32, Math.max(0.9, r * 0.22), 0, Math.PI * 2);
+        ctx.arc(fx.x - r * 0.32, fx.y - r * 0.32, Math.max(0.9, r * 0.24), 0, Math.PI * 2);
         ctx.fill();
+      } else if (fx.kind === 'dust') {
+        // Multi-lobe radial-gradient soft dust puff cloud (no hard circles or donuts!)
+        const r = fx.size * (0.95 + 0.65 * p);
+        const da = (1 - p) * (1 - p) * 0.72 * alphaFactor;
+        const drawLobe = (ox: number, oy: number, lr: number) => {
+          const lx = fx.x + ox * r;
+          const ly = fx.y + oy * r;
+          const g = typeof ctx.createRadialGradient === 'function'
+            ? ctx.createRadialGradient(lx, ly, lr * 0.1, lx, ly, lr)
+            : null;
+          if (g) {
+            g.addColorStop(0, rgba([244, 236, 224], da));
+            g.addColorStop(0.65, rgba([210, 196, 178], da * 0.55));
+            g.addColorStop(1, rgba([210, 196, 178], 0));
+            ctx.fillStyle = g;
+          } else {
+            ctx.fillStyle = rgba([226, 214, 198], da * 0.65);
+          }
+          ctx.beginPath();
+          ctx.arc(lx, ly, lr, 0, Math.PI * 2);
+          ctx.fill();
+        };
+        drawLobe(0, 0, r * 1.1);
+        drawLobe(-0.55, 0.18, r * 0.78);
+        drawLobe(0.58, 0.10, r * 0.72);
+      } else if (fx.kind === 'note') {
+        // Crisp vivid emerald-green eighth note (no purple/lavender tint!)
+        const r = fx.size * (0.82 + 0.25 * p);
+        ctx.strokeStyle = rgba([6, 95, 70], a * 0.96);
+        ctx.fillStyle = rgba([52, 211, 153], a * 0.98);
+        ctx.lineWidth = 1.9;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.ellipse(fx.x - r * 0.28, fx.y + r * 0.35, r * 0.50, r * 0.36, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(fx.x + r * 0.16, fx.y + r * 0.24);
+        ctx.lineTo(fx.x + r * 0.16, fx.y - r * 0.85);
+        ctx.quadraticCurveTo(fx.x + r * 0.82, fx.y - r * 0.65, fx.x + r * 0.64, fx.y - r * 0.14);
+        ctx.stroke();
+      } else if (fx.kind === 'bang') {
+        const r = fx.size * (0.8 + 0.25 * Math.sin(p * Math.PI));
+        ctx.font = `900 ${Math.round(r * 1.9)}px ui-sans-serif, system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = rgba([74, 52, 82], a * 0.92);
+        if (typeof ctx.strokeText === 'function') {
+          ctx.strokeText('!', fx.x, fx.y);
+        }
+        ctx.fillStyle = rgba([255, 213, 138], a * 0.98);
+        ctx.fillText('!', fx.x, fx.y);
+      } else if (fx.kind === 'ripple') {
+        // Soft tapering water wake ring (no oversized bright lasso loops!)
+        const rx = fx.size * (0.45 + p * 0.85);
+        const ry = rx * CAT_SIN_EL;
+        const ra = Math.pow(1 - p, 1.55) * 0.60 * alphaFactor;
+        ctx.strokeStyle = rgba([198, 236, 249], ra);
+        ctx.lineWidth = Math.max(0.9, (1 - p) * 2.1);
+        ctx.beginPath();
+        ctx.ellipse(fx.x, fx.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (fx.kind === 'droplet') {
+        const r = fx.size * (1 - p * 0.35);
+        ctx.fillStyle = rgba([166, 221, 243], a * 0.95);
+        ctx.strokeStyle = rgba([108, 159, 196], a * 0.85);
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, Math.max(0.8, r), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       } else {
-        ctx.fillStyle = rgba(rgb, a * 0.95);
-        drawFourPointStar(ctx, fx.x, fx.y, fx.size * (1 - p * 0.45));
+        ctx.fillStyle = rgba(mixRgb(rgb, [255, 222, 102], 0.78), a * 0.98);
+        drawFourPointStar(ctx, fx.x, fx.y, fx.size * (1 - p * 0.32));
       }
     }
     ctx.restore();
@@ -3673,6 +3892,12 @@ export class CatCompanionEngine {
       }
       fx.x += fx.vx * sec;
       fx.y += fx.vy * sec;
+      if (fx.kind === 'droplet') {
+        fx.vy += 290 * sec;
+      } else if (fx.kind === 'dust') {
+        fx.vx *= Math.pow(0.88, rc.dt);
+        fx.vy *= Math.pow(0.92, rc.dt);
+      }
     }
 
     if (!rc.pointerInside || this.cx < -500) {
@@ -3803,13 +4028,61 @@ export class CatCompanionEngine {
       const inv = 1 / directDist;
       const desiredVx = directDx * inv * pull;
       const desiredVy = directDy * inv * pull;
-      const steer = 1 - Math.exp(-sec / 0.055);
-      this.vx += (desiredVx - this.vx) * steer;
-      this.vy += (desiredVy - this.vy) * steer;
+      if (spec.locomotion === 'swimmer') {
+        // Pitterpat swim.rs hydrodynamic thrust, coast & lateral slip
+        const isPred = spec.isPredatorSwimmer === true;
+        const maxSpd = (isPred ? 320 : 265) * rc.scale;
+        const thrust = (isPred ? 560 : 660) * rc.scale;
+        const slipRate = isPred ? 5.0 : 6.0;
+        const alongX = Math.sin(this.yaw);
+        const alongY = Math.cos(this.yaw) * CAT_SIN_EL;
+        const alongLen = Math.hypot(alongX, alongY) || 1;
+        const ux = alongX / alongLen;
+        const uy = alongY / alongLen;
+        const aheadSpd = this.vx * ux + this.vy * uy;
+        const slipX = this.vx - ux * aheadSpd;
+        const slipY = this.vy - uy * aheadSpd;
+        const courseAng = Math.atan2(directDx, directDy / Math.max(0.45, CAT_SIN_EL));
+        const align = Math.pow(Math.max(0, Math.cos(wrapAngle(courseAng - this.yaw))), 1.25);
+        const goalSpd = Math.min(maxSpd, Math.max(72 * rc.scale, chaseExcess * 3.4)) * align;
+        if (aheadSpd > goalSpd * 1.03) this.swimKicking = false;
+        else if (aheadSpd < goalSpd * 0.86) this.swimKicking = true;
+        const nextAhead = goalSpd > aheadSpd
+          ? Math.min(goalSpd * 1.04, aheadSpd + (this.swimKicking ? thrust : 0) * sec)
+          : goalSpd + (aheadSpd - goalSpd) * Math.exp(-sec * (isPred ? 1.5 : 2.2));
+        const slipDecay = Math.exp(-sec * slipRate);
+        this.vx = ux * nextAhead + slipX * slipDecay;
+        this.vy = uy * nextAhead + slipY * slipDecay;
+      } else {
+        const steer = 1 - Math.exp(-sec / 0.055);
+        this.vx += (desiredVx - this.vx) * steer;
+        this.vy += (desiredVy - this.vy) * steer;
+      }
+    } else if (spec.locomotion === 'swimmer') {
+      // Swimmers glide softly from cruising speeds, then settle crisply into hover near stop
+      const curSpd = Math.hypot(this.vx, this.vy);
+      const baseStopRate = spec.isPredatorSwimmer ? 3.4 : 4.2;
+      const stopRate = curSpd < 52 * rc.scale ? 12.0 : baseStopRate;
+      const glideBrake = Math.exp(-sec * stopRate);
+      this.vx *= glideBrake;
+      this.vy *= glideBrake;
+      if (Math.hypot(this.vx, this.vy) < 3.5 * rc.scale) {
+        this.vx = 0;
+        this.vy = 0;
+      }
     } else {
       const brake = Math.exp(-sec / 0.032);
       this.vx *= brake;
       this.vy *= brake;
+    }
+
+    // Shark CIRCLE trick gently orbits in place around pointer without fleeing past stopDist & cancelling itself!
+    if (speciesId === 'shark' && this.idleAction === 'chase-tail' && this.idleSeqStage === 'random') {
+      const orbitR = Math.min(13, stopDist * 0.55) * rc.scale;
+      this.cx = clampNumber(rc.pointerX + Math.cos(this.yaw) * orbitR, minX, maxX);
+      this.cy = clampNumber(rc.pointerY + Math.sin(this.yaw) * orbitR * CAT_SIN_EL, minY, maxY);
+      this.vx = 0;
+      this.vy = 0;
     }
 
     if (this.faceTurnTarget !== null && this.idleSeqStage !== 'turning' && !isDizzy && !isSwatting && !isRolling && directDist <= stopDist) {
@@ -3834,7 +4107,8 @@ export class CatCompanionEngine {
     const rigVz = actualVy / Math.max(0.1, rigScale * CAT_SIN_EL);
 
     // Idle State Machine: chase/run/walk -> settled -> random action -> turn -> sit -> lieDown -> sleep (final)
-    const isIdleEligible = this.getEffectiveIdleEligibility(
+    const sharkCircleActive = speciesId === 'shark' && this.idleAction === 'chase-tail' && this.idleSeqStage === 'random';
+    const isIdleEligible = sharkCircleActive || this.getEffectiveIdleEligibility(
       speed,
       rigVx,
       rigVz,
@@ -4144,11 +4418,12 @@ export class CatCompanionEngine {
     }
     const wantDizzy = isDizzy ? 1 : 0;
     this.dizzyBlend = wantDizzy === 0 && this.dizzyBlend < 0.08 ? 0 : this.dizzyBlend + (wantDizzy - this.dizzyBlend) * (1 - Math.exp(-sec / 0.048));
-    const wantDrag = ((rc.pointerDown && isMoving && !isSwatting && !isRolling && !isDizzy) || stretchIdleMix > 0.01) ? 1 : 0;
-    const dragTarget = wantDrag ? Math.max(rc.pointerDown && isMoving ? 1 : 0, stretchIdleMix) : 0;
+    const specialIdleOwn = speciesId === 'shark' || speciesId === 'duck' || speciesId === 'clownfish';
+    const wantDrag = ((rc.pointerDown && isMoving && !isSwatting && !isRolling && !isDizzy) || (!specialIdleOwn && stretchIdleMix > 0.01)) ? 1 : 0;
+    const dragTarget = wantDrag ? Math.max(rc.pointerDown && isMoving ? 1 : 0, specialIdleOwn ? 0 : stretchIdleMix) : 0;
     this.dragBlend = dragTarget === 0 && this.dragBlend < 0.02 ? 0 : this.dragBlend + (dragTarget - this.dragBlend) * (1 - Math.exp(-sec / 0.036));
-    const wantHappy = ((isHappy && !isMoving && !isSwatting && !isDizzy) || shakeIdleMix > 0.01) ? 1 : 0;
-    const happyTarget = wantHappy ? Math.max(isHappy && !isMoving ? 1 : 0, shakeIdleMix) : 0;
+    const wantHappy = ((isHappy && !isMoving && !isSwatting && !isDizzy) || (!specialIdleOwn && shakeIdleMix > 0.01)) ? 1 : 0;
+    const happyTarget = wantHappy ? Math.max(isHappy && !isMoving ? 1 : 0, specialIdleOwn ? 0 : shakeIdleMix) : 0;
     this.happyBlend = happyTarget === 0 && this.happyBlend < 0.02 ? 0 : this.happyBlend + (happyTarget - this.happyBlend) * (1 - Math.exp(-sec / 0.036));
 
     if (this.sleepBlend > 0.65 && rc.now - this.lastSleepZAt > 860) {
@@ -4161,6 +4436,15 @@ export class CatCompanionEngine {
         -19 * rc.scale,
         1400,
         9.5 * rc.scale,
+      );
+      this.spawnFx(
+        'z',
+        this.cx + Math.sin(this.yaw) * 8 * rc.scale + 11 * rc.scale,
+        this.cy - 30 * rc.scale,
+        6 * rc.scale,
+        -15 * rc.scale,
+        1150,
+        6.5 * rc.scale,
       );
     }
 
@@ -4195,6 +4479,98 @@ export class CatCompanionEngine {
     const isScurry = spec.locomotion === 'scurry';
     const isPlod = spec.locomotion === 'plod';
 
+    // Update Pitterpat swim.rs bank, nose pitch, sleekness, effort & tail phase
+    if (isSwimmer) {
+      const spdNorm = clampNumber(speed / Math.max(1, (isPredatorSwimmer ? 300 : 250) * rc.scale), 0, 1.4);
+      const gained = clampNumber((speed - this.swimPrevSpeed) / Math.max(0.008, sec * rc.scale), -480, 480);
+      this.swimPrevSpeed = speed;
+      this.swimSleek += (Math.min(1, spdNorm) - this.swimSleek) * (1 - Math.exp(-sec * 14));
+      const targetEffort = clampNumber(
+        0.16 + 0.74 * spdNorm + 0.0005 * Math.max(0, gained) + 0.05 * Math.abs(this.yawVel),
+        0.16,
+        1.15,
+      );
+      this.swimEffort += (targetEffort - this.swimEffort) * (1 - Math.exp(-sec * 6));
+      this.swimPhase = (this.swimPhase + (isPredatorSwimmer ? 2.0 : 2.6) * (0.34 + 0.66 * this.swimEffort) * sec) % 64;
+      const targetBank = clampNumber(Math.atan((this.yawVel * (speed / Math.max(1, 140 * rc.scale)) * 0.42) / 1.8), -0.58, 0.58);
+      this.swimBank += (targetBank - this.swimBank) * (1 - Math.exp(-sec * 9));
+      const targetNose = clampNumber(gained * 0.00042, -0.16, 0.16);
+      this.swimNose += (targetNose - this.swimNose) * (1 - Math.exp(-sec * 8));
+
+      // Shark dorsal wake ripple ring when cruising briskly (or circling)
+      const sharkWaking = isPredatorSwimmer && (this.gaitMode !== 'idle' || (chaseTailMix > 0.25 && activeIdle === 'chase-tail'));
+      if (sharkWaking && rc.now - this.lastWakeRippleAt > (this.gaitMode === 'run' ? 280 : 380)) {
+        this.lastWakeRippleAt = rc.now;
+        this.spawnFx('ripple', this.cx - Math.sin(this.yaw) * 14 * rc.scale, this.cy + 2 * rc.scale, 0, 0, 520, 11 * rc.scale);
+      }
+    }
+
+    // Update Pitterpat glide.rs / soar.rs flight controller for Duck
+    if (spec.hasFlight) {
+      const flightFromPx = 115 * rc.scale;
+      const wantsFlight =
+        !isDizzy &&
+        !isSwatting &&
+        !isRolling &&
+        !this.lieDownActive &&
+        this.sleepBlend < 0.2 &&
+        chaseTailMix < 0.05 &&
+        this.gaitMode !== 'idle' &&
+        (directDist > flightFromPx || this.gaitMode === 'run' || sprintIntent > 0.55);
+      if (!this.gliderUp && wantsFlight) {
+        this.gliderUp = true;
+        this.gliderAge = 0;
+        this.gliderWorking = true;
+        this.gliderEffort = 1;
+        this.spawnDustPuffs(this.cx, this.cy, rc.scale, 3);
+      } else if (this.gliderUp && !wantsFlight && directDist <= stopDist * 1.45) {
+        this.gliderUp = false;
+      }
+
+      if (this.gliderUp || this.gliderAloft > 0.01) {
+        const toAloft = this.gliderUp ? 1 : 0;
+        this.gliderAloft += (toAloft - this.gliderAloft) * (1 - Math.exp(-sec * (this.gliderUp ? 12 : 8.5)));
+        this.gliderAge += sec;
+        const leftPx = Math.max(0, directDist - stopDist);
+        const flareDist = 85 * rc.scale;
+        const near = clampNumber(leftPx / Math.max(1, flareDist), 0, 1);
+        const maxH = 38;
+        const goalH = this.gliderUp ? maxH * near * (2 - near) : 0;
+        const landing = !this.gliderUp || near < 0.99;
+        if (this.gliderHeight < goalH - 3 || this.gliderAge < 0.35) this.gliderWorking = true;
+        else if (this.gliderHeight > goalH + 3) this.gliderWorking = false;
+
+        // Smooth climb that reaches cruise swiftly (~0.1s) without instant teleporting
+        const climbTarget = landing
+          ? clampNumber((goalH - this.gliderHeight) * 9.5, -180, 320)
+          : this.gliderWorking
+            ? clampNumber((goalH + 5 - this.gliderHeight) * 11.0, 20, 340)
+            : -24;
+        this.gliderClimb += (climbTarget - this.gliderClimb) * (1 - Math.exp(-sec * 16));
+        this.gliderHeight = Math.max(0, this.gliderHeight + this.gliderClimb * sec);
+
+        const gained = clampNumber((speed - this.gliderPrevSpeed) / Math.max(0.008, sec * rc.scale), -500, 500);
+        this.gliderPrevSpeed = speed;
+        const effortGoal = this.gliderWorking || landing ? clampNumber(0.45 + Math.max(0, this.gliderClimb) * 0.003 + Math.max(0, gained) * 0.001, 0.35, 1.0) : 0.0;
+        this.gliderEffort += (effortGoal - this.gliderEffort) * (1 - Math.exp(-sec * 9));
+        this.gliderPhase = (this.gliderPhase + 5.6 * (0.55 + 0.45 * this.gliderEffort) * sec) % 64;
+        const targetBank = clampNumber(Math.atan((this.yawVel * (speed / Math.max(1, 150 * rc.scale)) * 0.35) / 1.8), -0.62, 0.62);
+        this.gliderBank += (targetBank - this.gliderBank) * (1 - Math.exp(-sec * 10));
+        const flarePitch = landing ? 0.32 * (1 - near) : 0;
+        const targetNose = clampNumber(this.gliderClimb * 0.0012 + flarePitch - gained * 0.0003, -0.35, 0.42);
+        this.gliderNose += (targetNose - this.gliderNose) * (1 - Math.exp(-sec * 10));
+
+        if (!this.gliderUp && this.gliderHeight < 0.8 && this.gliderAloft < 0.04) {
+          this.gliderHeight = 0;
+          this.gliderAloft = 0;
+          this.gliderClimb = 0;
+          this.gliderEffort = 0;
+          this.gliderBank = 0;
+          this.gliderNose = 0;
+        }
+      }
+    }
+
     if (isSwimmer && !isPredatorSwimmer && rc.now - this.lastSwimBubbleAt > (this.gaitMode !== 'idle' ? 520 : 1450)) {
       this.lastSwimBubbleAt = rc.now;
       this.spawnFx(
@@ -4220,11 +4596,15 @@ export class CatCompanionEngine {
     basePose.head.pitch = this.headPitch;
     basePose.head.roll = this.headRoll;
     if (isPredatorSwimmer) {
-      const patrolT = rc.now * 0.0022;
-      basePose.tail.side += 20 * CAT_DEG * Math.sin(patrolT);
-      basePose.tail.curlSide += 26 * CAT_DEG * Math.sin(patrolT - 0.5);
+      // Heavy pelagic predator patrol sway (stops cleanly during sleep)
+      if (this.sleepBlend < 0.25 && !this.lieDownActive) {
+        const patrolT = this.swimPhase * CAT_TAU * 0.45;
+        basePose.tail.side += 16 * CAT_DEG * Math.sin(patrolT);
+        basePose.tail.curlSide += 22 * CAT_DEG * Math.sin(patrolT - 0.65);
+        basePose.root.roll = 0.06 * Math.sin(patrolT * 0.5);
+      }
     } else if (isSwimmer) {
-      const hoverT = rc.now * 0.0032;
+      const hoverT = this.swimPhase * CAT_TAU * 0.65;
       basePose.root.y += 1.8 * Math.sin(hoverT);
       basePose.tail.side += 12 * CAT_DEG * Math.sin(hoverT * 1.35);
       basePose.tail.curlSide += 16 * CAT_DEG * Math.sin(hoverT * 1.35 - 0.4);
@@ -4249,19 +4629,20 @@ export class CatCompanionEngine {
       if (isHopper) {
         pose = buildFrogHopPose(this.stridePhase);
       } else if (isPredatorSwimmer) {
-        const swimT = rc.now * 0.0078 + this.stridePhase * CAT_TAU;
-        const speedBias = clampNumber(this.effRigSpeed / 160, 0.35, 1.0);
+        const swimT = this.swimPhase * CAT_TAU;
+        const speedBias = clampNumber(this.swimSleek, 0.25, 1.0);
         pose = makeDefaultPoseForSpecies(speciesId);
-        pose.root.roll = clampNumber(-this.yawVel * 0.24, -0.52, 0.52);
-        pose.tail.side = (0.44 + 0.24 * speedBias) * Math.sin(swimT);
-        pose.tail.curlSide = (0.56 + 0.28 * speedBias) * Math.sin(swimT - 0.72);
-        pose.head.yaw = clampNumber(this.headYaw * 0.85 - 0.07 * Math.sin(swimT), -0.9, 0.9);
+        pose.root.roll = clampNumber(-this.swimBank, -0.58, 0.58);
+        pose.root.pitch = clampNumber(-this.swimNose, -0.18, 0.18);
+        pose.tail.side = (0.36 + 0.22 * speedBias) * Math.sin(swimT);
+        pose.tail.curlSide = (0.48 + 0.26 * speedBias) * Math.sin(swimT - 0.65);
+        pose.head.yaw = clampNumber(this.headYaw * 0.85 - 0.05 * Math.sin(swimT), -0.9, 0.9);
       } else if (isSwimmer) {
-        const swimT = rc.now * 0.011 + this.stridePhase * CAT_TAU;
-        const speedBias = clampNumber(this.effRigSpeed / 160, 0.3, 1.0);
+        const swimT = this.swimPhase * CAT_TAU;
+        const speedBias = clampNumber(this.swimSleek, 0.3, 1.0);
         pose = makeDefaultPoseForSpecies(speciesId);
         pose.root.y += 2.2 * Math.sin(swimT * 0.5);
-        pose.root.roll = clampNumber(-this.yawVel * 0.14, -0.42, 0.42);
+        pose.root.roll = clampNumber(-this.swimBank * 0.65, -0.38, 0.38);
         pose.tail.side = (0.34 + 0.16 * speedBias) * Math.sin(swimT);
         pose.tail.curlSide = (0.42 + 0.18 * speedBias) * Math.sin(swimT - 0.65);
         pose.head.yaw = clampNumber(this.headYaw * 0.7 - 0.09 * Math.sin(swimT), -0.9, 0.9);
@@ -4306,11 +4687,11 @@ export class CatCompanionEngine {
         } else if (isScurry) {
           pose = buildMouseScurryPose(this.stridePhase, this.gaitMode === 'run');
         } else if (isBiped) {
-          pose = buildBipedWaddlePose(
-            this.stridePhase,
-            this.gaitMode === 'run',
-            speciesId === 'penguin' ? 'penguin' : 'duck',
-          );
+          if (speciesId === 'duck') {
+            pose = buildBipedWaddlePose(this.stridePhase, false, 'duck');
+          } else {
+            pose = buildBipedWaddlePose(this.stridePhase, this.gaitMode === 'run', 'penguin');
+          }
         } else if (isPlod) {
           pose = buildTortoisePlodPose(this.stridePhase);
         } else if (isWaddler) {
@@ -4420,12 +4801,13 @@ export class CatCompanionEngine {
         return sp;
       }
       if (speciesId === 'duck') {
-        sp.pelvis = { x: 0, y: 15.0, z: -9.5, roll: 0 };
-        sp.chest = { x: 0, y: 18.0, z: 8.5, roll: 0 };
-        sp.head = { x: 0, y: 24.5, z: 6.0, yaw: -1.85, pitch: 0.42, roll: 0.18 };
-        sp.wings = { spread: 0.34, flap: 0.18, sweep: 0.38 };
-        sp.legBL = { x: 5.5, y: 0, z: 0, curl: 0.95 };
-        sp.legBR = { x: -5.5, y: 0, z: 0, curl: 0.95 };
+        // Pitterpat duck.rs nest posture: settled low, feet tucked cleanly, bill rested gently on folded wing
+        sp.pelvis = { x: 0, y: 14.2, z: -9.5, roll: 0 };
+        sp.chest = { x: 0, y: 17.5, z: 8.5, roll: 0 };
+        sp.head = { x: 0, y: 26.0, z: 6.5, yaw: -1.62, pitch: 0.34, roll: 0.16 };
+        sp.wings = { spread: 0, flap: 0, sweep: 0 };
+        sp.legBL = { x: 5.5, y: 2.0, z: 0, curl: 0.95 };
+        sp.legBR = { x: -5.5, y: 2.0, z: 0, curl: 0.95 };
         sp.shadow.scale = 1.04;
         return sp;
       }
@@ -4437,10 +4819,14 @@ export class CatCompanionEngine {
         return sp;
       }
       if (speciesId === 'shark') {
-        sp.root.y = -2;
-        sp.root.roll = -0.06;
-        sp.tail.side = 0.28;
-        sp.tail.curlSide = 0.36;
+        // Pitterpat shark.rs Nap: resting flat on the bottom tilted slightly sideways, tail curved calm
+        sp.root.y = -4.0;
+        sp.root.pitch = 0.0;
+        sp.root.roll = -0.16;
+        sp.tail.side = -24 * CAT_DEG;
+        sp.tail.curlSide = -16 * CAT_DEG;
+        sp.shadow.scale = 1.08;
+        sp.shadow.alpha = 1.0;
         return sp;
       }
       if (speciesId === 'axolotl') {
@@ -4487,6 +4873,34 @@ export class CatCompanionEngine {
       }
       return sp;
     };
+
+    // 2b) Pitterpat soar.rs Continuous Duck Flight Overlay (smooth climb/glide/bank/landing flare!)
+    if (spec.hasFlight && this.gliderAloft > 0.01 && !isSwatting && !isRolling && !isDizzy && chaseTailMix < 0.05) {
+      const a = this.gliderAloft;
+      const frac = this.gliderPhase % 1;
+      const down = 0.42;
+      const stroke = frac < down ? Math.cos((Math.PI * frac) / down) : -Math.cos((Math.PI * (frac - down)) / (1 - down));
+      const rising = frac >= down;
+      const fold = rising ? 0.14 * (1 - Math.abs(stroke)) : 0;
+      const landing = smoothstep01(0, 1, 1 - this.gliderHeight / 22) * smoothstep01(-120, 40, -this.gliderClimb);
+      const bob = -2.4 * stroke * this.gliderEffort;
+      pose.root.y += (this.gliderHeight + bob) * a;
+      pose.root.pitch = pose.root.pitch + (0.06 - this.gliderNose - pose.root.pitch) * a;
+      pose.root.roll = pose.root.roll + (-this.gliderBank - pose.root.roll) * a;
+      pose.head.pitch -= this.gliderNose * 0.35 * a;
+      pose.wings = {
+        spread: (1.18 - fold * this.gliderEffort) * a,
+        flap: (0.14 + stroke * (0.28 + 0.56 * this.gliderEffort) * Math.min(1, this.gliderEffort)) * a,
+        sweep: (0.18 + 0.08 * fold) * a,
+      };
+      const footBackZ = -21.5 + landing * 24.0;
+      const footUpY = 8.5 * (1 - landing);
+      pose.legBL = { x: 6.0, y: footUpY * a + pose.legBL.y * (1 - a), z: footBackZ * a + pose.legBL.z * (1 - a), curl: 0.35 * a };
+      pose.legBR = { x: -6.0, y: footUpY * a + pose.legBR.y * (1 - a), z: footBackZ * a + pose.legBR.z * (1 - a), curl: 0.35 * a };
+      pose.tail.lift = pose.tail.lift + (12 * CAT_DEG - pose.tail.lift) * a;
+      pose.shadow.scale *= 1 - 0.38 * clampNumber(this.gliderHeight / 38, 0, 1);
+      pose.shadow.alpha *= 1 - 0.48 * clampNumber(this.gliderHeight / 38, 0, 1);
+    }
 
     // 3b) Continuous Hermite Sit -> Knead -> Curl -> Sleep Transition (or species curl settle)
     if (this.lieDownActive) {
@@ -4574,15 +4988,16 @@ export class CatCompanionEngine {
         stretchPose.legFR = { x: -5.5, y: 10, z: 13, curl: 0.6 };
         stretchPose.eyes.happy = 1;
       } else if (speciesId === 'duck') {
-        // Soaring joyful flap when dragged!
-        const fl = Math.sin(rc.now * 0.025);
-        stretchPose.root.y += 22.0;
-        stretchPose.root.pitch = 0.10;
-        stretchPose.legBL = { x: 5.4, y: 6.5, z: -14.0, curl: 0.88 };
-        stretchPose.legBR = { x: -5.4, y: 6.5, z: -14.0, curl: 0.88 };
-        stretchPose.wings = { spread: 1.04, flap: fl * 0.88, sweep: 0.24 };
-        stretchPose.shadow.scale = 0.66;
-        stretchPose.shadow.alpha = 0.50;
+        // Pitterpat Grip::Flap: lively flapping wings, pitched back, paddling webbed feet
+        const busy = 0.72 + 0.28 * Math.sin(rc.now * 0.004);
+        const fl = Math.sin(rc.now * 0.028);
+        stretchPose.root.y += 14.0;
+        stretchPose.root.pitch = -0.32;
+        stretchPose.legBL = { x: 5.8, y: 4.5 + 4.0 * Math.max(0, fl), z: -8.0 + 4.5 * fl, curl: 0.65 };
+        stretchPose.legBR = { x: -5.8, y: 4.5 + 4.0 * Math.max(0, -fl), z: -8.0 - 4.5 * fl, curl: 0.65 };
+        stretchPose.wings = { spread: 1.02 * busy, flap: fl * 0.85 * busy, sweep: 0.16 };
+        stretchPose.shadow.scale = 0.74;
+        stretchPose.shadow.alpha = 0.56;
         stretchPose.eyes.happy = 1;
       } else if (speciesId === 'penguin') {
         const fl = Math.sin(rc.now * 0.025);
@@ -4590,9 +5005,14 @@ export class CatCompanionEngine {
         stretchPose.root.roll = Math.sin(rc.now * 0.012) * 0.12;
         stretchPose.eyes.happy = 1;
       } else if (speciesId === 'shark') {
-        stretchPose.root.roll = Math.sin(rc.now * 0.009) * 0.20;
-        stretchPose.head.yaw = Math.sin(rc.now * 0.012) * 0.24;
-        stretchPose.mouth.open = 0.55;
+        // Pitterpat Grip::Wriggle: powerful twisting tail lash + pectoral sweep + snapping jaws
+        const w = Math.sin(rc.now * 0.015);
+        stretchPose.root.pitch = -0.18;
+        stretchPose.root.roll = 0.22 * Math.sin(rc.now * 0.015 - 0.5);
+        stretchPose.tail.side = 0.58 * w;
+        stretchPose.tail.curlSide = 0.68 * Math.sin(rc.now * 0.015 - 0.7);
+        stretchPose.head.yaw = -0.26 * w;
+        stretchPose.mouth.open = 0.45 + 0.35 * Math.max(0, Math.sin(rc.now * 0.009));
       } else if (speciesId === 'axolotl') {
         // Drift like a floating starfish!
         stretchPose.root.y += 10.5;
@@ -4724,18 +5144,26 @@ export class CatCompanionEngine {
         pose.eyes.happy = 0.92 * chaseTailMix;
         pose.mouth.open = (0.3 + 0.3 * Math.sin(rc.now * 0.025)) * chaseTailMix;
       } else if (speciesId === 'duck') {
-        // Upside-down pond dabble + paddling webbed feet in the air!
-        const dab = smoothBell(0.14, 0.86, chaseTailMix);
-        pose.root.pitch += 1.32 * dab;
-        pose.root.pivotY = 14;
-        pose.root.y -= 4.5 * dab;
-        pose.legBL.y += 7.5 * dab * (0.5 + 0.5 * Math.sin(rc.now * 0.02));
-        pose.legBR.y += 7.5 * dab * (0.5 - 0.5 * Math.sin(rc.now * 0.02));
-        pose.tail.side = Math.sin(rc.now * 0.022) * 0.55 * dab;
-        pose.wings = { spread: 0.45 * dab, flap: 0.3 * Math.sin(rc.now * 0.02), sweep: 0.5 * dab };
+        // Pitterpat duck.rs DABBLE: truly upside-down plunge INTO flat pond - head hidden under water, bright orange webbed feet kicking HIGH above rump!
+        const dab = smoothBell(0.10, 0.90, idleActionP);
+        pose.denSubmerge = 0.96 * dab;
+        pose.root.pitch = 2.68 * dab;
+        pose.root.pivotY = 20;
+        pose.root.y = 7.5 * dab;
+        pose.legBL = { x: 11.6, y: -12.5 + 4.8 * Math.sin(rc.now * 0.026), z: -15.5 + 6.2 * Math.sin(rc.now * 0.026), curl: 0.0 };
+        pose.legBR = { x: -11.6, y: -12.5 - 4.8 * Math.sin(rc.now * 0.026), z: -15.5 - 6.2 * Math.sin(rc.now * 0.026), curl: 0.0 };
+        pose.tail.lift = 42 * CAT_DEG * dab;
+        pose.tail.side = Math.sin(rc.now * 0.025) * 0.65 * dab;
+        pose.wings = { spread: 0, flap: 0, sweep: 0 };
+        if (dab > 0.55 && rc.now - this.lastIdleGlyphAt > 300) {
+          this.lastIdleGlyphAt = rc.now;
+          const sideOff = Math.random() > 0.5 ? 28 : -28;
+          this.spawnFx('bubble', this.cx + sideOff * rc.scale, this.cy - 4 * rc.scale, (sideOff > 0 ? 10 : -10) * rc.scale, -30 * rc.scale, 950, 5.2 * rc.scale);
+          this.spawnFx('ripple', this.cx, this.cy + 2 * rc.scale, 0, 0, 620, 18 * rc.scale);
+        }
       } else if (speciesId === 'penguin') {
         // Polite bow holding a smooth pebble gift!
-        const bow = smoothBell(0.12, 0.88, chaseTailMix);
+        const bow = smoothBell(0.12, 0.88, idleActionP);
         pose.chest.z += 4.5 * bow;
         pose.chest.y -= 4.2 * bow;
         pose.head.z += 6.0 * bow;
@@ -4744,11 +5172,11 @@ export class CatCompanionEngine {
         pose.wings = { spread: 0.52 * bow, flap: -0.2 * bow, sweep: 0.45 * bow };
         pose.eyes.happy = bow;
       } else if (speciesId === 'shark') {
-        // Predator fast stalking bank circle with jaws partially open (no happy closed eyes!)
+        // Pitterpat shark.rs CIRCLE: sweeping banked orbit with curved spine & wake ripples
         pose.root.roll = -0.38 * chaseTailMix;
-        pose.tail.side = 0.62 * Math.sin(rc.now * 0.018) * chaseTailMix;
-        pose.tail.curlSide = 0.72 * Math.sin(rc.now * 0.018 - 0.5) * chaseTailMix;
-        pose.mouth.open = Math.max(pose.mouth.open, 0.55 * chaseTailMix);
+        pose.tail.side = -0.45 * chaseTailMix + 0.25 * Math.sin(rc.now * 0.014) * chaseTailMix;
+        pose.tail.curlSide = -0.58 * chaseTailMix;
+        pose.mouth.open = Math.max(pose.mouth.open, 0.42 * chaseTailMix);
       } else if (speciesId === 'axolotl') {
         // Float upright & wave front hand joyfully!
         pose.chest.y += 6.5 * chaseTailMix;
@@ -4828,9 +5256,15 @@ export class CatCompanionEngine {
         pose.earL = { pitch: -0.22 * meowMix, splay: 0.2 };
         pose.earR = { pitch: -0.22 * meowMix, splay: 0.2 };
       } else if (speciesId === 'duck') {
-        pose.head.pitch -= 0.24 * meowMix;
-        pose.wings = { spread: 0.72 * meowMix, flap: 0.4 * Math.sin(rc.now * 0.025) * meowMix, sweep: 0.2 };
-        pose.mouth.open = Math.max(pose.mouth.open, 0.9 * meowMix);
+        // Pitterpat duck.rs QUACK: rhythmic opening bill + gentle wing pop + Note glyph clear of speech pill
+        const say = Math.max(0, Math.sin(idleActionP * CAT_TAU * 2.2)) * meowMix;
+        pose.head.pitch -= 0.24 * say;
+        pose.wings = { spread: 0.34 * say, flap: 0.14 * say, sweep: 0.08 };
+        pose.mouth.open = Math.max(pose.mouth.open, 0.92 * say);
+        if (say > 0.72 && rc.now - this.lastIdleGlyphAt > 380) {
+          this.lastIdleGlyphAt = rc.now;
+          this.spawnFx('note', this.cx + 38 * rc.scale, this.cy - 22 * rc.scale, 16 * rc.scale, -18 * rc.scale, 900, 7.2 * rc.scale);
+        }
       } else if (speciesId === 'penguin') {
         // Classic skyward NOOT call with spread flippers!
         pose.head.pitch -= 0.76 * meowMix;
@@ -4838,10 +5272,11 @@ export class CatCompanionEngine {
         pose.wings = { spread: 0.85 * meowMix, flap: 0.35 * meowMix, sweep: 0.15 };
         pose.mouth.open = Math.max(pose.mouth.open, 0.88 * meowMix);
       } else if (speciesId === 'shark') {
-        // Predator menacing grin & jaw snap (no cute closed-eye happy smile!)
-        pose.head.pitch -= 0.16 * meowMix;
-        pose.head.roll += 0.22 * meowMix;
-        pose.mouth.open = Math.max(pose.mouth.open, 0.98 * meowMix);
+        // Pitterpat shark.rs SMILE: clear upward tilt showing crisp 2-row toothy grin!
+        pose.root.pitch = -0.34 * meowMix;
+        pose.head.pitch = -0.30 * meowMix;
+        pose.head.roll += 0.18 * meowMix;
+        pose.mouth.open = Math.max(pose.mouth.open, 0.92 * meowMix);
       } else if (speciesId === 'axolotl') {
         pose.head.pitch -= 0.22 * meowMix;
         pose.earL.pitch = Math.sin(rc.now * 0.03) * 0.48 * meowMix;
@@ -4868,14 +5303,84 @@ export class CatCompanionEngine {
       }
     }
 
-    if (this.happyBlend > 0.01 && !isSwatting) {
+    if (activeIdle === 'shake' && shakeIdleMix > 0.01 && (speciesId === 'shark' || speciesId === 'duck' || speciesId === 'clownfish')) {
+      if (speciesId === 'shark') {
+        // Pitterpat shark.rs PEEK (clean straight vertical spyhop emerging out of flat pond!)
+        pose.denSubmerge = 0.96 * shakeIdleMix;
+        pose.root.y = -18 * shakeIdleMix;
+        pose.root.pitch = -1.32 * shakeIdleMix;
+        pose.root.pivotY = 18;
+        pose.head.pitch = 1.18 * shakeIdleMix;
+        pose.head.yaw = 0.45 * Math.sin(idleActionP * CAT_TAU * 1.1) * shakeIdleMix;
+        pose.tail.side = 0;
+        pose.tail.curlSide = 0;
+        if (rc.now - this.lastIdleGlyphAt > 560) {
+          this.lastIdleGlyphAt = rc.now;
+          this.spawnFx('ripple', this.cx, this.cy + 2 * rc.scale, 0, 0, 560, 14 * rc.scale);
+        }
+      } else if (speciesId === 'duck') {
+        // Pitterpat duck.rs WAGGLE: lean forward, glance sharply back over shoulder, wag tail!
+        pose.root.pitch += 0.24 * shakeIdleMix;
+        pose.head.yaw = -1.78 * shakeIdleMix;
+        pose.head.pitch -= 0.12 * shakeIdleMix;
+        pose.head.roll = 0.18 * shakeIdleMix;
+        pose.tail.side = 0.88 * Math.sin(rc.now * 0.036) * shakeIdleMix;
+        pose.tail.lift += 22 * CAT_DEG * shakeIdleMix;
+        pose.mouth.open = 0.42 * shakeIdleMix;
+        pose.eyes.happy = shakeIdleMix;
+      } else {
+        // Pitterpat clownfish.rs PEEK: looks both ways
+        const look = Math.sin(idleActionP * CAT_TAU);
+        pose.root.yaw = 0.62 * look * shakeIdleMix;
+        pose.head.yaw = 0.35 * look * shakeIdleMix;
+        pose.root.y += 4.5 * shakeIdleMix;
+      }
+    } else if (activeIdle === 'stretch' && stretchIdleMix > 0.01 && (speciesId === 'shark' || speciesId === 'duck' || speciesId === 'clownfish')) {
+      if (speciesId === 'shark') {
+        // Pitterpat shark.rs BOOP: gentle closed-mouth nose-up approach asking for a boop
+        pose.root.pitch = -0.34 * stretchIdleMix;
+        pose.head.pitch = -0.22 * stretchIdleMix;
+        pose.chest.z += 5.5 * stretchIdleMix;
+        pose.head.z += 8.0 * stretchIdleMix;
+        pose.mouth.open = 0;
+        pose.tail.side = 0.24 * Math.sin(rc.now * 0.01) * stretchIdleMix;
+      } else if (speciesId === 'duck') {
+        // Pitterpat duck.rs PREEN: shake wings first then turn head neatly sideways onto lifted wing
+        if (idleActionP < 0.42) {
+          const sh = Math.sin((idleActionP / 0.42) * Math.PI);
+          pose.root.roll = 0.24 * Math.sin(rc.now * 0.036) * sh;
+          pose.wings = { spread: 0.45 * sh, flap: 0.22 * Math.sin(rc.now * 0.036) * sh, sweep: 0.12 };
+          pose.tail.side = 0.55 * Math.sin(rc.now * 0.036) * sh;
+        } else {
+          const pr = smoothBell(0.42, 0.94, idleActionP);
+          pose.root.squash = 1 - 0.06 * pr;
+          pose.head.yaw = -1.35 * pr;
+          pose.head.x = 12.5 * pr;
+          pose.head.y = 43.0 + 6.0 * (1 - pr);
+          pose.head.pitch = (0.30 + 0.08 * Math.sin(rc.now * 0.02)) * pr;
+          pose.head.z = 14.5 - 7.5 * pr;
+          pose.wings = { spread: 0.56 * pr, flap: 0.16 * pr, sweep: 0.24 };
+        }
+      } else {
+        // Pitterpat clownfish.rs FAN: nose-down fanning eggs over anemone
+        pose.root.pitch = 0.42 * stretchIdleMix;
+        pose.root.y -= 3.5 * stretchIdleMix;
+        pose.tail.side = 0.24 * Math.sin(rc.now * 0.024) * stretchIdleMix;
+        pose.denSubmerge = 0.25 * stretchIdleMix;
+      }
+    }
+
+    if (this.happyBlend > 0.01 && !isSwatting && !(activeIdle === 'shake' && (speciesId === 'shark' || speciesId === 'duck' || speciesId === 'clownfish'))) {
       const happyPose = makeDefaultPoseForSpecies(speciesId);
       const wig = Math.sin(rc.now * 0.036);
       if (isPredatorSwimmer) {
-        happyPose.root.roll = clampNumber(wig * 0.28, -0.35, 0.35);
-        happyPose.tail.side = 0.55 * wig;
-        happyPose.tail.curlSide = 0.68 * wig;
-        happyPose.mouth.open = 0.65;
+        // Heavy slow whole-body shark wag (1.7 Hz, distinct from fast cute clownfish wiggle!)
+        const hWig = Math.sin(rc.now * 0.0108);
+        happyPose.root.roll = clampNumber(hWig * 0.16, -0.22, 0.22);
+        happyPose.tail.side = 0.48 * hWig;
+        happyPose.tail.curlSide = 0.58 * Math.sin(rc.now * 0.0108 - 0.5);
+        happyPose.head.pitch = -0.10;
+        happyPose.mouth.open = 0.48;
       } else if (isSwimmer) {
         happyPose.root.y += 4 * Math.abs(Math.sin(rc.now * 0.016));
         happyPose.tail.side = 0.45 * wig;
@@ -4897,15 +5402,20 @@ export class CatCompanionEngine {
         happyPose.head.roll = wig * 0.14;
         happyPose.chest.y += 2.5;
       } else if (speciesId === 'duck') {
-        // Duck excitedly takes off flapping in joy!
-        happyPose.root.y += 22.0 + 4.0 * Math.abs(Math.sin(rc.now * 0.015));
-        happyPose.root.roll = wig * 0.14;
-        happyPose.legBL = { x: 5.4, y: 6.5, z: -13.0, curl: 0.86 };
-        happyPose.legBR = { x: -5.4, y: 6.5, z: -13.0, curl: 0.86 };
-        happyPose.wings = { spread: 1.05, flap: wig * 0.90, sweep: 0.22 };
-        happyPose.mouth.open = 0.45;
-        happyPose.shadow.scale = 0.65;
-        happyPose.shadow.alpha = 0.50;
+        // Pitterpat duck.rs Dance on the ground: alternating webbed foot taps, side sway & fluttering wings!
+        const beat = Math.sin(rc.now * 0.0072);
+        const hop2 = Math.sin(rc.now * 0.0144);
+        happyPose.root.roll = 0.17 * beat;
+        happyPose.head.roll = -0.20 * beat;
+        happyPose.tail.side = 0.52 * hop2;
+        happyPose.legBL.y = 6.2 * Math.max(0, -beat);
+        happyPose.legBR.y = 6.2 * Math.max(0, beat);
+        happyPose.wings = { spread: 0.45 + 0.20 * hop2, flap: 0.22 * hop2, sweep: 0.12 };
+        happyPose.mouth.open = 0.35;
+        if (rc.now - this.lastIdleGlyphAt > 620) {
+          this.lastIdleGlyphAt = rc.now;
+          this.spawnFx('note', this.cx + 10 * rc.scale, this.cy - 32 * rc.scale, 10 * rc.scale, -24 * rc.scale, 860, 7.0 * rc.scale);
+        }
       } else if (speciesId === 'penguin') {
         happyPose.root.roll = wig * 0.18;
         happyPose.root.y += 7.5 * Math.abs(Math.sin(rc.now * 0.015));
@@ -4945,23 +5455,31 @@ export class CatCompanionEngine {
     if (isSwatting) {
       if (isPredatorSwimmer) {
         if (this.swatKind === 'both') {
-          // Pelagic Shark Breach Leap out of water with full barrel roll!
+          // Pitterpat shark.rs Mood::Play Breach Leap high out of water pond (banked corkscrew twist, NO upside-down dot mouth!)
           const leap = Math.sin(Math.PI * swatP);
-          pose.root.y += 28 * leap;
-          pose.root.roll = wrapAngle(pose.root.roll + swatP * CAT_TAU);
-          pose.mouth.open = Math.max(pose.mouth.open, 0.92 * leap);
-          pose.tail.side = 0.65 * Math.sin(swatP * CAT_TAU * 1.6);
-          pose.tail.curlSide = 0.72 * Math.sin(swatP * CAT_TAU * 1.6 - 0.5);
+          pose.root.y += 48 * leap;
+          pose.root.pitch = -0.88 * Math.sin(clampNumber(swatP / 0.48, 0, 1) * Math.PI * 0.5) + 1.50 * smoothstep01(0.40, 0.88, swatP);
+          pose.root.roll = 0.72 * Math.sin(swatP * CAT_TAU);
+          pose.mouth.open = Math.max(pose.mouth.open, 0.62 * leap);
+          pose.tail.side = 0.44 * Math.sin(swatP * CAT_TAU * 1.4);
+          pose.tail.curlSide = 0.52 * Math.sin(swatP * CAT_TAU * 1.4 - 0.5);
+          pose.shadow.scale *= 1 - 0.40 * leap;
+          pose.shadow.alpha *= 1 - 0.48 * leap;
+          if (swatP >= 0.82 && !this.swatSplashIn) {
+            this.swatSplashIn = true;
+            this.spawnSplashBurst(this.cx, this.cy, rc.scale * 1.05, false, 6);
+          }
         } else {
-          // Fast Predator Torpedo Lunge Bite (smooth straight thrust, wide open jaws, no cute clownfish wiggle!)
+          // Fast Predator Torpedo Lunge Bite (straight thrust, crisp upper+lower teeth!)
           const lunge = Math.sin(Math.PI * swatP);
-          pose.chest.z += 9.5 * lunge;
-          pose.pelvis.z += 9.5 * lunge;
-          pose.head.z += 11.5 * lunge;
-          pose.head.pitch -= 0.24 * lunge;
-          pose.mouth.open = Math.max(pose.mouth.open, 1.05 * lunge);
-          pose.tail.side = 0.42 * Math.sin(swatP * CAT_TAU);
-          pose.tail.curlSide = 0.52 * Math.sin(swatP * CAT_TAU - 0.5);
+          pose.root.pitch = -0.10 * lunge;
+          pose.chest.z += 12.0 * lunge;
+          pose.pelvis.z += 12.0 * lunge;
+          pose.head.z += 14.0 * lunge;
+          pose.head.pitch = -0.16 * lunge;
+          pose.mouth.open = Math.max(pose.mouth.open, 1.12 * lunge);
+          pose.tail.side = 0.06 * Math.sin(swatP * CAT_TAU);
+          pose.tail.curlSide = 0.10 * Math.sin(swatP * CAT_TAU - 0.5);
         }
       } else if (isSwimmer) {
         const dartS = Math.sin(Math.PI * swatP);
@@ -4980,15 +5498,26 @@ export class CatCompanionEngine {
         pose.legFR = { x: -4.5, y: 12.5 * sit - rub * 2.0, z: 12.5, curl: 0.45 };
         pose.eyes.happy = sit;
       } else if (speciesId === 'duck') {
-        const hop = Math.sin(Math.PI * swatP);
-        pose.root.y += 24.0 * hop;
-        pose.root.pitch = 0.10 * hop;
-        pose.wings = { spread: 1.06 * hop, flap: Math.sin(swatP * CAT_TAU * 3.0) * 0.90, sweep: 0.22 };
-        pose.legBL = { x: 5.4, y: 6.5 * hop, z: -13.0 * hop, curl: 0.85 * hop };
-        pose.legBR = { x: -5.4, y: 6.5 * hop, z: -13.0 * hop, curl: 0.85 * hop };
-        pose.mouth.open = Math.max(pose.mouth.open, 0.85 * hop);
-        pose.shadow.scale *= 1 - 0.30 * hop;
-        pose.shadow.alpha *= 1 - 0.42 * hop;
+        if (this.swatKind === 'both') {
+          // Pitterpat duck.rs Mood::Play: Flap into the air!
+          const hop = Math.sin(Math.PI * swatP);
+          pose.root.y += 34.0 * hop;
+          pose.root.pitch = -0.18 * hop;
+          pose.wings = { spread: 1.06 * Math.min(1, hop * 1.4), flap: Math.sin(swatP * CAT_TAU * 3.0) * 0.85, sweep: 0.16 };
+          pose.legBL = { x: 5.8, y: 7.0 * hop, z: -14.0 * hop, curl: 0.72 * hop };
+          pose.legBR = { x: -5.8, y: 7.0 * hop, z: -14.0 * hop, curl: 0.72 * hop };
+          pose.mouth.open = Math.max(pose.mouth.open, 0.85 * hop);
+          pose.shadow.scale *= 1 - 0.34 * hop;
+          pose.shadow.alpha *= 1 - 0.45 * hop;
+        } else {
+          // Pitterpat Tap::Peck: snappy deeper forward peck bob + quick wing pop
+          const peck = Math.sin(Math.PI * swatP);
+          pose.root.pitch += 0.34 * peck;
+          pose.head.pitch += 0.68 * peck;
+          pose.head.z += 7.5 * peck;
+          pose.wings = { spread: 0.38 * peck, flap: 0.25 * peck, sweep: 0.08 };
+          pose.mouth.open = Math.max(pose.mouth.open, 0.72 * peck);
+        }
       } else if (speciesId === 'penguin') {
         if (this.swatKind === 'both') {
           const hop = Math.abs(Math.sin(swatP * CAT_TAU));
@@ -5188,17 +5717,21 @@ export class CatCompanionEngine {
       }
     }
 
-    // 8) Shake Hard Belly-Up Dizzy Pose
+    // 8) Shake Hard Belly-Up Dizzy Pose (swimmers reel sideways without cat belly-up legs!)
     if (this.dizzyBlend > 0.01) {
       const wob = Math.sin(rc.now * 0.022);
-      if (isHooved || speciesId === 'capybara' || isBiped || isPlod) {
+      if (isHooved || speciesId === 'capybara' || isBiped || isPlod || isSwimmer) {
         const reelPose = makeDefaultPoseForSpecies(speciesId);
         const sway = Math.sin(rc.now * 0.014);
-        reelPose.root.roll = sway * (isPlod ? 0.22 : 0.38);
+        reelPose.root.roll = sway * (isPlod ? 0.22 : isSwimmer ? 0.46 : 0.38);
+        reelPose.root.pitch = isSwimmer ? Math.cos(rc.now * 0.012) * 0.18 : 0;
         reelPose.head.roll = -sway * 0.42;
         reelPose.head.yaw = Math.cos(rc.now * 0.012) * 0.36;
         reelPose.earL.splay = 0.35;
         reelPose.earR.splay = 0.35;
+        if (isBiped) {
+          reelPose.wings = { spread: 0.48, flap: sway * 0.25, sweep: 0.1 };
+        }
         if (isPlod) {
           reelPose.head = { x: 0, y: 14.5, z: 12.0, yaw: 0, pitch: 0.12, roll: -sway * 0.25 };
         }
@@ -5280,7 +5813,7 @@ export class CatCompanionEngine {
         // Duck & penguin perform a cheerful wing-spread aerial hop-spin on scroll!
         pose.root.y += 14 * Math.sin(clampNumber(this.rollBlend, 0, 1) * Math.PI * 0.5);
         pose.root.yaw = wrapAngle(pose.root.yaw + wrapAngle(c) * this.rollBlend);
-        pose.wings = { spread: 0.88, flap: Math.sin(c * 2) * 0.65, sweep: 0.2 };
+        pose.wings = { spread: 0.92, flap: Math.sin(c * 2) * 0.58, sweep: 0.14 };
       } else {
         const ballPose = makeDefaultCatPose();
         ballPose.pelvis = { x: 0, y: 18, z: -10, roll: 0 };
@@ -5376,7 +5909,7 @@ export class CatCompanionEngine {
       !(isBunnyHopper && this.gaitMode !== 'idle') &&
       !(speciesId === 'rabbit' && isSwatting && this.swatKind === 'both') &&
       !(speciesId === 'rabbit' && activeIdle === 'chase-tail' && chaseTailMix > 0.1) &&
-      !(isBiped && (this.gaitMode === 'run' || isSwatting || chaseTailMix > 0.05 || this.happyBlend > 0.2)) &&
+      !(isBiped && (this.gaitMode === 'run' || isSwatting || chaseTailMix > 0.05 || this.happyBlend > 0.2 || (spec.hasFlight && this.gliderAloft > 0.05))) &&
       !(isPlod && (isSwatting || chaseTailMix > 0.05)) &&
       !(speciesId === 'mouse' && (isSwatting || activeIdle === 'chase-tail' || activeIdle === 'meow')) &&
       !this.lieDownActive &&
@@ -5517,14 +6050,16 @@ export class CatCompanionEngine {
       const fastFactor = this.gaitMode !== 'idle' || isSwatting ? 1 : 0.35;
       pose.swim = isPredatorSwimmer
         ? {
-            wavePhase: rc.now * (this.gaitMode !== 'idle' || isSwatting ? 0.0085 : 0.0042),
-            waveAmp: 0.32 + 0.62 * fastFactor,
-            finFlap: Math.sin(rc.now * (isSwatting ? 0.016 : 0.007)),
+            wavePhase: this.swimPhase * CAT_TAU,
+            waveAmp: this.sleepBlend > 0.4 ? 0.04 : 0.22 + 0.56 * this.swimEffort * fastFactor,
+            finFlap: this.sleepBlend > 0.4 ? 0 : Math.sin(this.swimPhase * CAT_TAU * 0.6),
+            bank: this.swimBank,
           }
         : {
-            wavePhase: rc.now * (this.gaitMode !== 'idle' || isSwatting ? 0.014 : 0.006),
-            waveAmp: 0.25 + 0.55 * fastFactor,
-            finFlap: Math.sin(rc.now * (isSwatting || this.happyBlend > 0.2 ? 0.024 : 0.011)),
+            wavePhase: this.swimPhase * CAT_TAU,
+            waveAmp: this.sleepBlend > 0.4 ? 0.06 : 0.25 + 0.55 * fastFactor,
+            finFlap: this.sleepBlend > 0.4 ? 0 : Math.sin(this.swimPhase * CAT_TAU * 1.4),
+            bank: this.swimBank * 0.6,
           };
     }
     if (isSprawler) {
@@ -5577,14 +6112,7 @@ export class CatCompanionEngine {
       pose.prop = { kind: 'tongue', amount: Math.sin(((swatP - 0.22) / 0.56) * Math.PI) };
     }
 
-    const isDuckRun = speciesId === 'duck' && this.gaitMode === 'run';
-    if ((speciesId === 'axolotl' || speciesId === 'duck' || (speciesId === 'shark' && isSwatting && this.swatKind === 'both')) &&
-      ((speciesId === 'axolotl' && meowMix > 0.35) ||
-        (speciesId === 'duck' && chaseTailMix > 0.35) ||
-        (speciesId === 'shark' && isSwatting && this.swatKind === 'both')) &&
-      !isDuckRun &&
-      rc.now - this.lastSwimBubbleAt > 240
-    ) {
+    if (speciesId === 'axolotl' && meowMix > 0.35 && rc.now - this.lastSwimBubbleAt > 240) {
       this.lastSwimBubbleAt = rc.now;
       this.spawnFx(
         'bubble',
@@ -5604,11 +6132,11 @@ export class CatCompanionEngine {
     pose.eyes.lookX = this.gazeX;
     pose.eyes.lookY = this.gazeY;
 
-    const swatImpactActive = !isSwimmer && isSwatting && swatP >= PAW_HIT_PHASE;
+    const swatImpactActive = !isSwimmer && !isBiped && isSwatting && swatP >= PAW_HIT_PHASE;
     const impP = swatImpactActive ? clampNumber((swatP - PAW_HIT_PHASE) / 0.36, 0, 1) : 0;
     const impAlpha = swatImpactActive ? Math.pow(clampNumber(1 - impP, 0, 1), 1.4) : 0;
 
-    const specialSpeechMix =
+    const speechMixForSpecies =
       speciesId === 'panda' ||
       speciesId === 'gecko' ||
       speciesId === 'rabbit' ||
@@ -5619,26 +6147,49 @@ export class CatCompanionEngine {
       speciesId === 'duck' ||
       speciesId === 'penguin' ||
       speciesId === 'shark' ||
+      speciesId === 'clownfish' ||
       speciesId === 'axolotl' ||
       speciesId === 'tortoise'
         ? Math.max(
             meowMix,
             chaseTailMix > 0.35 ? (chaseTailMix - 0.35) / 0.65 : 0,
+            (speciesId === 'shark' || speciesId === 'duck' || speciesId === 'clownfish')
+              ? Math.max(
+                  shakeIdleMix > 0.3 ? (shakeIdleMix - 0.3) / 0.7 : 0,
+                  stretchIdleMix > 0.3 ? (stretchIdleMix - 0.3) / 0.7 : 0,
+                )
+              : 0,
             isSwatting ? Math.sin(swatP * Math.PI) * 0.9 : 0,
           )
         : meowMix;
+    const specialSpeechMix = speechMixForSpecies;
     const speechText = resolveIdleSpeechText(speciesId, activeIdle, isSwatting, this.swatKind);
+
+    let denOverlay: CatRenderExtras['den'];
+    if (speciesId === 'duck' && chaseTailMix > 0.06) {
+      denOverlay = { kind: 'pond', open: Math.min(1.05, chaseTailMix * 1.35), phase: rc.now * 0.004, wide: 35 };
+    } else if (speciesId === 'shark') {
+      if (isSwatting && this.swatKind === 'both') {
+        denOverlay = { kind: 'pond', open: Math.sin(Math.PI * swatP), phase: rc.now * 0.006, wide: 40 };
+      } else if (activeIdle === 'shake' && shakeIdleMix > 0.06) {
+        denOverlay = { kind: 'pond', open: Math.min(1.05, shakeIdleMix * 1.3), phase: rc.now * 0.0042, wide: 38 };
+      }
+    } else if (speciesId === 'clownfish' && (this.sleepBlend > 0.25 || (activeIdle === 'stretch' && stretchIdleMix > 0.1))) {
+      const openAmt = Math.max(this.sleepBlend * 0.95, stretchIdleMix);
+      denOverlay = { kind: 'anemone', open: openAmt, phase: rc.now * 0.003, wide: 32 };
+    }
 
     const extras: CatRenderExtras = {
       swatSide: this.swatSide,
       isDoubleSwat,
       swatImpactAlpha: impAlpha,
       swatImpactProgress: impP,
-      shakeArcAlpha: this.happyBlend > 0.2 ? 0.72 * this.happyBlend : 0,
+      shakeArcAlpha: this.happyBlend > 0.2 && speciesId !== 'shark' && speciesId !== 'duck' ? 0.72 * this.happyBlend : 0,
       meowMix: specialSpeechMix,
       dizzyStarAlpha: this.dizzyBlend > 0.35 ? clampNumber(this.dizzyBlend * 1.1, 0, 1) : 0,
       dizzyStarPhase: rc.now * 0.008,
       speechText,
+      den: denOverlay,
     };
 
     this.sdf.render(rc, this.cx, this.cy, rigScale, pose, coatId, extras, speciesId);

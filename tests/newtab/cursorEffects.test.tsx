@@ -82,6 +82,12 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
       ['gecko', 'tangerine', 'leopard'],
       ['panda', 'qinling', 'bamboo'],
       ['capybara', 'honey', 'river'],
+      ['mouse', 'blueberry', 'field'],
+      ['duck', 'mallard', 'duckling'],
+      ['penguin', 'adelie', 'chick'],
+      ['shark', 'blue', 'great-white'],
+      ['axolotl', 'wild', 'blossom'],
+      ['tortoise', 'honey', 'meadow'],
     ] as const) {
       const ok = normalizeCursorSettings({
         ...DEFAULT_CURSOR_SETTINGS,
@@ -1494,7 +1500,7 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
     }
   });
 
-  it('renders and animates all 12 adopted Pitterpat pet species cleanly with species-faithful actions and props', () => {
+  it('renders and animates all 18 adopted Pitterpat pet species cleanly with species-faithful actions and props', () => {
     const fillStylesSeen: string[] = [];
     const strokeStylesSeen: string[] = [];
     const fillTextSeen: string[] = [];
@@ -1573,6 +1579,12 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
       { species: 'gecko', coat: 'leopard', meowSpeech: 'CHIRP!', trickSpeech: 'LICK!', spinsOnTrick: false, expectedFills: ['#f4d36c', '#5b4331'] },
       { species: 'panda', coat: 'bamboo', meowSpeech: 'ACHOO!', trickSpeech: 'MUNCH!', spinsOnTrick: false, expectedFills: ['#fcfaf5', '#282630'] },
       { species: 'capybara', coat: 'river', meowSpeech: 'CHILL...', trickSpeech: 'ZEN...', spinsOnTrick: false, expectedFills: ['#bc8d67', '#5cb848'] },
+      { species: 'mouse', coat: 'field', meowSpeech: 'SQUEAK!', trickSpeech: 'NIBBLE!', spinsOnTrick: true, expectedFills: ['#c9bfc6', '#f7b2bc'] },
+      { species: 'duck', coat: 'duckling', meowSpeech: 'QUACK!', trickSpeech: 'DABBLE!', spinsOnTrick: false, expectedFills: ['#ffd96a', '#f58c38'] },
+      { species: 'penguin', coat: 'adelie', meowSpeech: 'NOOT!', trickSpeech: 'PEBBLE!', spinsOnTrick: false, expectedFills: ['#5c6688', '#ffffff', '#f7a468'] },
+      { species: 'shark', coat: 'great-white', meowSpeech: 'CHOMP!', trickSpeech: 'CIRCLE!', spinsOnTrick: true, expectedFills: ['#9eb0c4', '#ffffff'] },
+      { species: 'axolotl', coat: 'blossom', meowSpeech: 'BURP!', trickSpeech: 'WAVE!', spinsOnTrick: false, expectedFills: ['#ffd3dc', '#f06e96'] },
+      { species: 'tortoise', coat: 'meadow', meowSpeech: 'MUNCH!', trickSpeech: 'SPIN!', spinsOnTrick: true, expectedFills: ['#ebe0ab', '#69996d'] },
     ] as const;
 
     const engine = new CatCompanionEngine();
@@ -1661,10 +1673,16 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
         expect(strokeStylesSeen).toContain('#62b850');
       } else if (tc.species === 'gecko') {
         expect(strokeStylesSeen).toContain('#f26d93');
+      } else if (tc.species === 'mouse') {
+        expect(fillStylesSeen).toContain('#ffd152');
+      } else if (tc.species === 'penguin') {
+        expect(fillStylesSeen).toContain('#8fa4b8');
+      } else if (tc.species === 'tortoise') {
+        expect(fillStylesSeen).toContain('#ef4460');
       }
 
-      // 5. Scroll wheel axial barrel roll check for swimmer & gecko
-      if (tc.species === 'gecko' || tc.species === 'clownfish') {
+      // 5. Scroll wheel axial barrel roll check for swimmers, gecko, axolotl & tortoise shell spin
+      if (tc.species === 'gecko' || tc.species === 'clownfish' || tc.species === 'shark' || tc.species === 'axolotl' || tc.species === 'tortoise') {
         simNow += 200;
         engine.onScroll(0, 140, simNow, 1);
         for (let rStep = 0; rStep < 4; rStep++) {

@@ -96,6 +96,12 @@ export const VALID_CURSOR_PET_SPECIES = [
   'gecko',
   'panda',
   'capybara',
+  'mouse',
+  'duck',
+  'penguin',
+  'shark',
+  'axolotl',
+  'tortoise',
 ] as const;
 
 export type CursorPetSpecies = (typeof VALID_CURSOR_PET_SPECIES)[number];
@@ -157,6 +163,26 @@ export const VALID_CURSOR_PET_COATS = [
   'river',
   'honey',
   'mauve',
+  'field',
+  'fawn',
+  'harvest',
+  'blueberry',
+  'duckling',
+  'pond',
+  'mallard',
+  'chick',
+  'adelie',
+  'fairy',
+  'great-white',
+  'blue',
+  'lemon',
+  'blossom',
+  'wild',
+  'golden',
+  'lagoon',
+  'lavender',
+  'meadow',
+  'peony',
   'accent',
 ] as const;
 
@@ -176,6 +202,12 @@ export const CURSOR_PET_COATS_BY_SPECIES: Record<CursorPetSpecies, readonly Curs
   gecko: ['leopard', 'tangerine', 'blizzard', 'mint', 'berry', 'accent'],
   panda: ['bamboo', 'qinling', 'sakura', 'accent'],
   capybara: ['river', 'honey', 'mauve', 'accent'],
+  mouse: ['field', 'snow', 'fawn', 'harvest', 'blueberry', 'accent'],
+  duck: ['duckling', 'pond', 'mallard', 'accent'],
+  penguin: ['chick', 'adelie', 'fairy', 'accent'],
+  shark: ['great-white', 'blue', 'lemon', 'rose', 'accent'],
+  axolotl: ['blossom', 'wild', 'golden', 'lagoon', 'lavender', 'accent'],
+  tortoise: ['meadow', 'honey', 'slate', 'peony', 'accent'],
 };
 
 export function getPetCoatsForSpecies(species: CursorPetSpecies): readonly CursorPetCoat[] {

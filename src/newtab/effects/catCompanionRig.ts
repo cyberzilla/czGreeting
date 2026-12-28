@@ -94,8 +94,13 @@ export interface CatRigPose {
     phase: number;
   };
   prop?: {
-    kind: 'bamboo' | 'yuzu' | 'tongue';
+    kind: 'bamboo' | 'yuzu' | 'tongue' | 'cheese' | 'pebble' | 'strawberry';
     amount: number;
+  };
+  wings?: {
+    spread: number;
+    flap: number;
+    sweep: number;
   };
 }
 
@@ -116,6 +121,7 @@ export interface ResolvedCatRigData {
   eyeDomes: { left: Vec3; right: Vec3; radius: number } | null;
   manePts: Vec3[];
   swimSpinePts: Vec3[];
+  wings: Array<{ side: 1 | -1; pts: Vec3[]; radii: number[] }>;
   headAxes: { x: Vec3; y: Vec3; z: Vec3 };
   earL: { base: Vec3; tip: Vec3 };
   earR: { base: Vec3; tip: Vec3 };
@@ -505,10 +511,41 @@ function solveCatRig(pose: CatRigPose, speciesId: CursorPetSpecies = 'cat'): Res
         dir: footDir,
       });
     };
-    solveLeg('legFL', 1, true, pose.legFL);
-    solveLeg('legFR', -1, true, pose.legFR);
+    if (!spec.limb.isBiped) {
+      solveLeg('legFL', 1, true, pose.legFL);
+      solveLeg('legFR', -1, true, pose.legFR);
+    }
     solveLeg('legBL', 1, false, pose.legBL);
     solveLeg('legBR', -1, false, pose.legBR);
+  }
+
+  const wings: ResolvedCatRigData['wings'] = [];
+  if (spec.hasWings) {
+    const chWorld = xf.pt(ch);
+    const midWorld = xf.pt(midLocal);
+    const shoulderBase = lerp3(midWorld, chWorld, spec.id === 'penguin' ? 0.85 : 0.45);
+    const wOut = xf.vec(v3(1, 0, 0));
+    const wUp = xf.dir(v3(0, 1, 0));
+    const wBack = xf.dir(v3(0, 0, -1));
+    const wPose = pose.wings ?? { spread: 0.16, flap: 0, sweep: 0.12 };
+    const spread = clamp(wPose.spread, 0, 1.25);
+    const flap = clamp(wPose.flap, -1.2, 1.2);
+    const sweep = clamp(wPose.sweep, -0.4, 1.2);
+    const shoulderOff = spec.id === 'penguin' ? 13.5 : 12.2;
+    const lenMul = spec.id === 'penguin' ? 16.5 : 17.5;
+    for (const side of [1, -1] as const) {
+      const root = add3(add3(shoulderBase, wOut, side * shoulderOff), wUp, spec.id === 'penguin' ? -1.5 : 0.5);
+      const outReach = 4.5 + spread * lenMul;
+      const dropY = -12.5 * (1 - spread * 0.72) + flap * 10.5;
+      const backShift = 5.5 + sweep * 9.5;
+      const midPt = add3(add3(add3(root, wOut, side * (outReach * 0.52)), wUp, dropY * 0.46), wBack, backShift * 0.45);
+      const tipPt = add3(add3(add3(root, wOut, side * outReach), wUp, dropY), wBack, backShift);
+      wings.push({
+        side,
+        pts: [root, midPt, tipPt],
+        radii: spec.id === 'penguin' ? [5.0, 5.4, 2.8] : [5.4, 6.4, 3.0],
+      });
+    }
   }
 
   // Articulated kinetic tail chain (omitted for tailless frogs; shaped fan for clownfish)
@@ -656,6 +693,27 @@ function solveCatRig(pose: CatRigPose, speciesId: CursorPetSpecies = 'cat'): Res
         mix(-4.5, -31.5, smoothstep(0, 1.15, foldR)),
       ),
     };
+  } else if (spec.ear.style === 'round-mouse') {
+    earLAnchors = {
+      base: headPoint(12.2, 12.5, -2.0),
+      tip: headPoint(19.5 + pose.earL.splay * 3.0, 27.5 - pose.earL.pitch * 4.0, -5.5),
+    };
+    earRAnchors = {
+      base: headPoint(-12.2, 12.5, -2.0),
+      tip: headPoint(-19.5 - pose.earR.splay * 3.0, 27.5 - pose.earR.pitch * 4.0, -5.5),
+    };
+  } else if (spec.ear.style === 'axolotl-gills') {
+    earLAnchors = {
+      base: headPoint(17.5, 5.5, -1.5),
+      tip: headPoint(28.5 + pose.earL.splay * 4.0, 12.0 + pose.earL.pitch * 3.5, -5.5),
+    };
+    earRAnchors = {
+      base: headPoint(-17.5, 5.5, -1.5),
+      tip: headPoint(-28.5 - pose.earR.splay * 4.0, 12.0 + pose.earR.pitch * 3.5, -5.5),
+    };
+  } else if (spec.ear.style === 'none') {
+    earLAnchors = { base: headPoint(0, 10, 0), tip: headPoint(0, 18, 0) };
+    earRAnchors = { base: headPoint(0, 10, 0), tip: headPoint(0, 18, 0) };
   } else if (spec.ear.style === 'round-bear') {
     earLAnchors = {
       base: headPoint(14.0, 14.5, -1.0),
@@ -808,6 +866,7 @@ function solveCatRig(pose: CatRigPose, speciesId: CursorPetSpecies = 'cat'): Res
     eyeDomes,
     manePts,
     swimSpinePts,
+    wings,
     headAxes: { x: headAxX, y: headAxY, z: headAxZ },
     earL: earLAnchors,
     earR: earRAnchors,
@@ -1165,6 +1224,52 @@ export class CatSdfWorkspace {
       pushBlade(0.14, 0.40, 1, 12.5, 16.5, 4.4, 5.2, 3);
       pushBlade(0.18, 0.42, -1, 11.5, 14.5, 4.2, 4.8, 3);
     }
+    if (spec.hasSharkFins) {
+      const waveOff = (u: number) =>
+        rig.spec.locomotion === 'swimmer'
+          ? Math.sin((pose.swim?.wavePhase ?? 0) - u * 2.4) * (pose.swim?.waveAmp ?? 0.25) * 5.2
+          : 0;
+      const dorsalSteps = 6;
+      for (let s = 0; s < dorsalSteps; s++) {
+        const t = s / (dorsalSteps - 1);
+        const u = mix(0.45, 0.72, 1 - t * 0.45);
+        const spinePt = add3(sampleQuad3(rig.pelvis, rig.mid, rig.chest, u), torsoSide, waveOff(u));
+        const finC = add3(spinePt, rig.backDir, mix(12.5, 29.0, t));
+        pushOriented(
+          PART_BODY,
+          finC,
+          torsoSide,
+          rig.backDir,
+          torsoFwd,
+          mix(2.6, 1.4, t),
+          mix(6.8, 3.0, t),
+          mix(9.0, 3.4, t),
+          null,
+        );
+      }
+      // Small secondary rear dorsal fin
+      const rearPt = add3(sampleQuad3(rig.pelvis, rig.mid, rig.chest, 0.14), torsoSide, waveOff(0.14));
+      pushOriented(PART_BODY, add3(rearPt, rig.backDir, 12.2), torsoSide, rig.backDir, torsoFwd, 1.6, 4.2, 4.4, null);
+    }
+    if (spec.hasShell) {
+      // Domed tortoise carapace + wide lower plastron + subtle raised dorsal scute domes
+      const shellC = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, 6.2);
+      pushOriented(PART_BODY, shellC, torsoSide, rig.backDir, torsoFwd, 21.5, 17.5, 24.5, floorY);
+      const plastronC = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, -4.5);
+      pushOriented(PART_BODY, plastronC, torsoSide, rig.backDir, torsoFwd, 23.0, 4.4, 26.2, floorY);
+      const scuteOffsets: ReadonlyArray<readonly [number, number, number, number]> = [
+        [0, 17.0, 3.5, 6.2],
+        [0, 15.8, -8.5, 6.0],
+        [10.2, 13.8, 1.5, 5.2],
+        [-10.2, 13.8, 1.5, 5.2],
+        [9.8, 12.6, -10.0, 5.0],
+        [-9.8, 12.6, -10.0, 5.0],
+      ];
+      for (const [sx, sy, sz, sr] of scuteOffsets) {
+        const sp = add3(add3(add3(shellC, torsoSide, sx), rig.backDir, sy - 6.2), torsoFwd, sz);
+        pushSphere(PART_BODY, sp, sr, floorY);
+      }
+    }
     if (spec.hasMane && rig.manePts.length > 0) {
       for (let m = 0; m < rig.manePts.length; m++) {
         const u = m / Math.max(1, rig.manePts.length - 1);
@@ -1174,10 +1279,28 @@ export class CatSdfWorkspace {
     }
     this.ranges.push({ part: PART_BODY, start: spineStart, end: this.blobCount - 1, rimKind: 0 });
 
-    // 2. 4 Tapering Legs & Feet (skipped cleanly for legless swimmers)
+    // 2. Biped Wings (duck / penguin inside PART_LEG_START + 0..1) + Legs & Feet (inside PART_LEG_START..+3)
+    for (let wi = 0; wi < rig.wings.length && wi < 2; wi++) {
+      const wg = rig.wings[wi];
+      const wingPart = PART_LEG_START + wi;
+      const start = this.blobCount;
+      const [p0, p1, p2] = wg.pts;
+      const wDir = norm3(sub3(p2, p0), torsoSide);
+      const wFlat = rig.backDir;
+      const wWidth = norm3(cross3(wDir, wFlat), torsoFwd);
+      const segs = 5;
+      for (let s = 0; s < segs; s++) {
+        const u = s / (segs - 1);
+        const pt = sampleQuad3(p0, p1, p2, u);
+        const rRad = u < 0.5 ? mix(wg.radii[0], wg.radii[1], u * 2) : mix(wg.radii[1], wg.radii[2], (u - 0.5) * 2);
+        pushOriented(wingPart, pt, wDir, wFlat, wWidth, rRad * 1.12, rRad * 0.45, rRad * 0.96, floorY);
+      }
+      this.ranges.push({ part: wingPart, start, end: this.blobCount - 1, rimKind: 4 });
+    }
+
     for (let li = 0; li < rig.legs.length; li++) {
       const lg = rig.legs[li];
-      const legPart = PART_LEG_START + li;
+      const legPart = spec.limb.isBiped ? PART_LEG_START + 2 + li : PART_LEG_START + li;
       const hipRoot = lerp3(lg.hip, lg.isFront ? rig.chest : rig.pelvis, 0.22);
       const kneeCtrl = v3(
         lg.knee.x * 1.7 - (lg.hip.x + lg.paw.x) * 0.35,
@@ -1241,6 +1364,39 @@ export class CatSdfWorkspace {
             pushOriented(PART_TAIL, add3(pt, upT, -lobeSpread), sideT, upT, tang, rLat * 0.85, rVert * 0.65, 5.0, null);
           }
         }
+      } else if (spec.tail.style === 'shark-crescent') {
+        for (let i = 0; i < rig.tail.length; i++) {
+          const u = i / Math.max(1, rig.tail.length - 1);
+          const pt = rig.tail[i];
+          const prev = rig.tail[Math.max(0, i - 1)];
+          const next = rig.tail[Math.min(rig.tail.length - 1, i + 1)];
+          const tang = norm3(sub3(next, prev), torsoFwd);
+          const sideT = norm3(cross3(rig.backDir, tang), torsoSide);
+          const upT = norm3(cross3(tang, sideT), rig.backDir);
+          const rBase = rig.tailRadii[i];
+          const rLat = mix(3.8, 1.8, u);
+          pushOriented(PART_TAIL, pt, sideT, upT, tang, rLat, rBase * (u > 0.65 ? 1.15 : 0.92), 4.8, null);
+          if (u > 0.68 && i % 2 === 0) {
+            const pRatio = (u - 0.68) / 0.32;
+            const upLobe = mix(5.0, 17.5, pRatio);
+            const loLobe = mix(3.5, 11.2, pRatio);
+            pushOriented(PART_TAIL, add3(add3(pt, upT, upLobe), tang, pRatio * 3.5), sideT, upT, tang, rLat * 0.8, 4.4, 5.2, null);
+            pushOriented(PART_TAIL, add3(add3(pt, upT, -loLobe), tang, pRatio * 1.8), sideT, upT, tang, rLat * 0.75, 3.6, 4.6, null);
+          }
+        }
+      } else if (spec.tail.style === 'axolotl-paddle') {
+        for (let i = 0; i < rig.tail.length; i++) {
+          const u = i / Math.max(1, rig.tail.length - 1);
+          const pt = rig.tail[i];
+          const prev = rig.tail[Math.max(0, i - 1)];
+          const next = rig.tail[Math.min(rig.tail.length - 1, i + 1)];
+          const tang = norm3(sub3(next, prev), torsoFwd);
+          const sideT = norm3(cross3(rig.backDir, tang), torsoSide);
+          const upT = norm3(cross3(tang, sideT), rig.backDir);
+          const rVert = rig.tailRadii[i] * (u > 0.15 && u < 0.88 ? 1.38 : 1.0);
+          const rLat = mix(3.4, 1.8, u);
+          pushOriented(PART_TAIL, pt, sideT, upT, tang, rLat, rVert, 4.6, floorY);
+        }
       } else {
         for (let i = 0; i < rig.tail.length; i++) {
           pushSphere(PART_TAIL, rig.tail[i], rig.tailRadii[i], spec.locomotion === 'swimmer' ? null : floorY);
@@ -1294,17 +1450,41 @@ export class CatSdfWorkspace {
         const lz = spec.snout.zOffset + spec.snout.len * t;
         const ly = spec.snout.yOffset - t * 1.4;
         const rad = mix(spec.snout.r0, spec.snout.r1, t);
+        const wMul = spec.billSnout && spec.snout.wideMuzzle ? mix(1.18, 1.54, t) : spec.snout.wideMuzzle ? 1.24 : 1.04;
+        const hMul = spec.billSnout ? mix(0.62, 0.38, t) : spec.snout.wideMuzzle ? 0.88 : 0.92;
         pushOriented(
           PART_SKULL,
           rig.headPoint(0, ly, lz),
           rig.headAxes.x,
           rig.headAxes.y,
           rig.headAxes.z,
-          spec.snout.wideMuzzle ? rad * 1.24 : rad * 1.04,
-          rad * (spec.snout.wideMuzzle ? 0.88 : 0.92),
+          rad * wMul,
+          rad * hMul,
           rad * 0.95,
         );
       }
+    }
+    if (spec.hasCrownTuft) {
+      pushOriented(
+        PART_SKULL,
+        rig.headPoint(0, 19.5, -2.5),
+        rig.headAxes.x,
+        rig.headAxes.y,
+        rig.headAxes.z,
+        3.6,
+        5.5,
+        5.2,
+      );
+      pushOriented(
+        PART_SKULL,
+        rig.headPoint(0, 22.8, -6.5),
+        rig.headAxes.x,
+        rig.headAxes.y,
+        rig.headAxes.z,
+        2.6,
+        4.2,
+        4.5,
+      );
     }
     for (const horn of rig.horns) {
       const segs = 6;
@@ -1437,6 +1617,33 @@ export class CatSdfWorkspace {
           );
         }
         this.ranges.push({ part, start, end: this.blobCount - 1, rimKind: 3 });
+      } else if (spec.ear.style === 'round-mouse') {
+        const anchor = side > 0 ? rig.earL : rig.earR;
+        const discC = lerp3(anchor.base, anchor.tip, 0.62);
+        const earSideAx = norm3(add3(rig.headAxes.x, rig.headAxes.z, side * -0.25), rig.headAxes.x);
+        const earUpAx = norm3(add3(rig.headAxes.y, rig.headAxes.z, -0.18), rig.headAxes.y);
+        const earFlatAx = norm3(cross3(earSideAx, earUpAx), rig.headAxes.z);
+        pushOriented(part, discC, earSideAx, earUpAx, earFlatAx, 9.2, 8.8, 2.7, null);
+        this.ranges.push({ part, start, end: this.blobCount - 1, rimKind: 3 });
+      } else if (spec.ear.style === 'axolotl-gills') {
+        const pitchJiggle = pose.earL.pitch * 3.4;
+        const spreadJiggle = pose.earL.splay * 3.2;
+        const fronds: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
+          [16.5, 11.5 + pitchJiggle, -1.0, 31.5 + spreadJiggle, 23.0 + pitchJiggle, -4.5],
+          [17.5, 4.5 + pitchJiggle * 0.6, -1.5, 34.0 + spreadJiggle, 8.5 + pitchJiggle * 0.6, -5.5],
+          [16.8, -2.5, -2.0, 30.8 + spreadJiggle, -5.2 - pitchJiggle * 0.5, -6.2],
+        ];
+        for (const [bx, by, bz, tx, ty, tz] of fronds) {
+          const bPt = rig.headPoint(side * bx, by, bz);
+          const tPt = rig.headPoint(side * tx, ty, tz);
+          for (let f = 0; f < 4; f++) {
+            const u = f / 3;
+            pushSphere(part, lerp3(bPt, tPt, u), mix(1.9, 3.4, u), null);
+          }
+        }
+        this.ranges.push({ part, start, end: this.blobCount - 1, rimKind: 3 });
+      } else if (spec.ear.style === 'none') {
+        // E.g., smooth-headed duck / penguin / tortoise: intentionally leave ear grid clear
       } else if (spec.ear.style === 'round-bear' || spec.ear.style === 'round-capy') {
         const anchor = side > 0 ? rig.earL : rig.earR;
         const isBear = spec.ear.style === 'round-bear';
@@ -2777,6 +2984,155 @@ export class CatSdfWorkspace {
           }
           gridA[c] = clamp(lightSdf, -6, 6);
           gridB[c] = clamp(darkSdf, -6, 6);
+        } else if (species === 'mouse') {
+          let lightSdf = 6;
+          let accentSdf = 6;
+          if (part === PART_TAIL) {
+            accentSdf = -4.5;
+          } else if (part === PART_SKULL) {
+            const { sx, sy, sz } = evalSkull();
+            if (sy < -0.18 && sz > -0.15) {
+              lightSdf = (sy + 0.18) * 14;
+            }
+            if (coatId === 'harvest' && Math.abs(sx) < 0.20 && sz > 0.25 && sy > -0.15) {
+              lightSdf = Math.min(lightSdf, (Math.abs(sx) - 0.20) * 14);
+            }
+          } else if (part === PART_BODY) {
+            const { dorsalOff } = evalTorso();
+            if (dorsalOff < -2.6) {
+              lightSdf = dorsalOff + 2.6;
+            }
+          } else if (part >= PART_LEG_START && part <= PART_LEG_START + 3) {
+            const info = legDirs[part - PART_LEG_START];
+            const dPaw =
+              (wx - info.lg.paw.x) * info.shinDir.x +
+              (wy - info.lg.paw.y) * info.shinDir.y +
+              (wz - info.lg.paw.z) * info.shinDir.z;
+            if (coatId === 'harvest') {
+              lightSdf = -2.2 - dPaw;
+            }
+            accentSdf = -3.8 - dPaw;
+          }
+          gridA[c] = clamp(lightSdf, -6, 6);
+          gridB[c] = clamp(accentSdf, -6, 6);
+        } else if (species === 'duck') {
+          let lightSdf = 6;
+          let accentSdf = 6;
+          let mallardHeadSdf = 6;
+          if (part === PART_SKULL) {
+            const { sx, sy, sz } = evalSkull();
+            if (sz > 0.36 && sy < 0.24 && Math.abs(sx) < 0.80) {
+              accentSdf = Math.max((0.36 - sz) * 18, (sy - 0.24) * 18);
+            } else if (coatId === 'mallard') {
+              mallardHeadSdf = -4.5;
+            } else if (sy < -0.35 && sz < 0.35) {
+              lightSdf = (sy + 0.35) * 14;
+            }
+          } else if (part === PART_BODY) {
+            const { dorsalOff, tNeck } = evalTorso();
+            if (coatId === 'mallard' && tNeck > 0.35) {
+              if (tNeck > 0.60) mallardHeadSdf = -(tNeck - 0.60) * 16;
+              else lightSdf = -(0.60 - tNeck) * 14;
+            } else if (dorsalOff < -2.4) {
+              lightSdf = dorsalOff + 2.4;
+            }
+          } else if (part >= PART_LEG_START + 2 && part <= PART_LEG_START + 3) {
+            accentSdf = -4.8;
+          }
+          gridA[c] = clamp(coatId === 'mallard' && mallardHeadSdf < lightSdf ? 6 : lightSdf, -6, 6);
+          gridB[c] = clamp(accentSdf, -6, 6);
+          if (coatId === 'mallard' && mallardHeadSdf < 0) {
+            gridA[c] = clamp(mallardHeadSdf, -6, 6);
+          }
+        } else if (species === 'penguin') {
+          let whiteSdf = 6;
+          let beakFootSdf = 6;
+          if (part === PART_SKULL) {
+            const { sx, sy, sz } = evalSkull();
+            if (sz > 0.44 && sy < 0.18 && Math.abs(sx) < 0.44) {
+              beakFootSdf = Math.max((0.44 - sz) * 18, (sy - 0.18) * 18, (Math.abs(sx) - 0.44) * 16);
+            } else if (sz > 0.14 && sy < 0.44) {
+              const cheekL = Math.hypot((sx - 0.28) / 0.40, (sy - 0.04) / 0.42);
+              const cheekR = Math.hypot((sx + 0.28) / 0.40, (sy - 0.04) / 0.42);
+              const jawW = Math.hypot(sx / 0.42, (sy + 0.35) / 0.42);
+              whiteSdf = (Math.min(cheekL, cheekR, jawW) - 1.0) * 14;
+            }
+          } else if (part === PART_BODY) {
+            const { sideOff, dorsalOff, tSpine } = evalTorso();
+            const isBellyFront = dorsalOff < 2.8 && Math.abs(sideOff) < 12.2 && tSpine > -0.15;
+            if (isBellyFront) {
+              whiteSdf = Math.max(dorsalOff - 2.8, Math.abs(sideOff) - 12.2);
+            }
+          } else if (part >= PART_LEG_START + 2 && part <= PART_LEG_START + 3) {
+            beakFootSdf = -4.5;
+          }
+          gridA[c] = clamp(whiteSdf, -6, 6);
+          gridB[c] = clamp(beakFootSdf, -6, 6);
+        } else if (species === 'shark') {
+          let bellySdf = 6;
+          let gillSdf = 6;
+          if (part === PART_SKULL) {
+            const { sx, sy, sz } = evalSkull();
+            if (sy < -0.10) {
+              bellySdf = (sy + 0.10) * 16;
+            }
+            if (sz > -0.45 && sz < 0.05 && Math.abs(sx) > 0.55 && sy > -0.25 && sy < 0.25) {
+              const s1 = Math.abs(sz + 0.08) - 0.035;
+              const s2 = Math.abs(sz + 0.22) - 0.035;
+              const s3 = Math.abs(sz + 0.36) - 0.035;
+              gillSdf = Math.min(s1, s2, s3) * 14;
+            }
+          } else if (part === PART_BODY) {
+            const { dorsalOff } = evalTorso();
+            if (dorsalOff < -2.4) {
+              bellySdf = dorsalOff + 2.4;
+            }
+          } else if (part === PART_EAR_L || part === PART_EAR_R) {
+            const dUnder = wy - (rig.chest.y - 4.0);
+            if (dUnder < -1.2) bellySdf = dUnder + 1.2;
+          }
+          gridA[c] = clamp(bellySdf, -6, 6);
+          gridB[c] = clamp(gillSdf, -6, 6);
+        } else if (species === 'axolotl') {
+          let bellySdf = 6;
+          let gillSdf = 6;
+          if (part === PART_EAR_L || part === PART_EAR_R) {
+            gillSdf = -4.5;
+          } else if (part === PART_SKULL) {
+            const { sy } = evalSkull();
+            if (sy < -0.22) {
+              bellySdf = (sy + 0.22) * 14;
+            }
+          } else if (part === PART_BODY) {
+            const { dorsalOff } = evalTorso();
+            if (dorsalOff < -2.2) {
+              bellySdf = dorsalOff + 2.2;
+            }
+          } else if (part === PART_TAIL) {
+            const { dorsalOff } = evalTorso();
+            if (Math.abs(dorsalOff) > 4.2) {
+              gillSdf = -(Math.abs(dorsalOff) - 4.2) * 0.7;
+            }
+          }
+          gridA[c] = clamp(bellySdf, -6, 6);
+          gridB[c] = clamp(gillSdf, -6, 6);
+        } else if (species === 'tortoise') {
+          let plastronSdf = 6;
+          let carapaceSdf = 6;
+          if (part === PART_BODY) {
+            const shellMid = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, 6.2);
+            const dxS = (wx - shellMid.x) * torsoSide.x + (wy - shellMid.y) * torsoSide.y + (wz - shellMid.z) * torsoSide.z;
+            const dyU = (wx - shellMid.x) * rig.backDir.x + (wy - shellMid.y) * rig.backDir.y + (wz - shellMid.z) * rig.backDir.z;
+            const dzF = (wx - shellMid.x) * spineFwd.x + (wy - shellMid.y) * spineFwd.y + (wz - shellMid.z) * spineFwd.z;
+            const radialShell = Math.hypot(dxS / 22.5, dzF / 25.5);
+            if (dyU < -6.2 && radialShell < 1.15) {
+              plastronSdf = dyU + 6.2;
+            } else if (dyU >= -5.6 && radialShell < 1.06) {
+              carapaceSdf = Math.max(-5.6 - dyU, (radialShell - 1.06) * 20);
+            }
+          }
+          gridA[c] = clamp(plastronSdf, -6, 6);
+          gridB[c] = clamp(carapaceSdf, -6, 6);
         }
       }
     }
@@ -2824,14 +3180,21 @@ export class CatSdfWorkspace {
     } else {
       this.boxSmoothGrid(gridA, 1);
       this.boxSmoothGrid(gridB, 1);
-      if (palette.accent && species !== 'frog' && species !== 'gecko') {
+      if (palette.accent && species !== 'frog' && species !== 'gecko' && species !== 'tortoise') {
         ctx.fillStyle = palette.accent;
+        this.traceSmoothLoops(ctx, this.extractContours(gridB, 0, 4));
+        ctx.fill();
+      }
+      if (species === 'tortoise' && palette.stripe) {
+        ctx.fillStyle = palette.stripe;
         this.traceSmoothLoops(ctx, this.extractContours(gridB, 0, 4));
         ctx.fill();
       }
       const lightFill = species === 'frog' && (pose.throatPuff ?? 0) > 0.25 && palette.vocalSac
         ? palette.vocalSac
-        : palette.light;
+        : species === 'duck' && coatId === 'mallard' && palette.stripe
+          ? palette.stripe
+          : palette.light;
       if (lightFill) {
         ctx.fillStyle = lightFill;
         this.traceSmoothLoops(ctx, this.extractContours(gridA, 0, 4));
@@ -2849,14 +3212,62 @@ export class CatSdfWorkspace {
       }
     }
 
+    // Crisp vector hexagonal carapace scutes for Tortoise inside silhouette clip
+    if (species === 'tortoise') {
+      const shellC = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, 15.5);
+      const tF = norm3(sub3(rig.chest, rig.pelvis), v3(0, 0, 1));
+      const tS = norm3(cross3(rig.backDir, tF), v3(1, 0, 0));
+      const hexCenters: ReadonlyArray<readonly [number, number, number]> = [
+        [0, 5.5, 6.2],
+        [0, -7.2, 6.0],
+        [10.2, 1.8, 5.2],
+        [-10.2, 1.8, 5.2],
+        [9.6, -9.2, 4.8],
+        [-9.6, -9.2, 4.8],
+      ];
+      ctx.strokeStyle = palette.accent ?? '#a6d08c';
+      ctx.lineWidth = 1.65;
+      for (const [sx, sz, rad] of hexCenters) {
+        const pt3 = add3(add3(shellC, tS, sx), tF, sz);
+        const scr = projectIsoPoint(pt3);
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const ang = (k / 6) * TAU + Math.PI / 6;
+          const vx = scr.x + Math.cos(ang) * rad;
+          const vy = scr.y + Math.sin(ang) * (rad * 0.68);
+          if (k === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+
     // Crisp vector horns for goat / cow inside silhouette clip
     this.drawProjectedHorns(ctx, rig, palette);
 
-    // Inner pink ears on pointed, side & bunny ears
-    if (palette.earInner && (rig.spec.ear.style.startsWith('pointed-') || rig.spec.ear.style.startsWith('side-') || rig.spec.ear.style === 'bunny-long')) {
+    // Inner pink ears on pointed, side, bunny & round-mouse ears
+    if (palette.earInner && (rig.spec.ear.style.startsWith('pointed-') || rig.spec.ear.style.startsWith('side-') || rig.spec.ear.style === 'bunny-long' || rig.spec.ear.style === 'round-mouse')) {
       const fwdNorm = norm3(rig.headAxes.z, v3(0, 0, 1));
       if (fwdNorm.y * CAT_SIN_EL + fwdNorm.z * CAT_COS_EL > 0.12) {
-        if (rig.spec.ear.style === 'bunny-long') {
+        if (rig.spec.ear.style === 'round-mouse') {
+          for (const [earSide, anchor] of [
+            [1, rig.earL],
+            [-1, rig.earR],
+          ] as const) {
+            const cScr = projectIsoPoint(lerp3(anchor.base, anchor.tip, 0.62));
+            const dirScr = projectIsoPoint(anchor.tip);
+            const ang = Math.atan2(dirScr.y - cScr.y, dirScr.x - cScr.x);
+            ctx.save();
+            ctx.translate(cScr.x, cScr.y);
+            ctx.rotate(ang);
+            ctx.beginPath();
+            ctx.ellipse(earSide * 0, 0, 6.2, 5.4, 0, 0, TAU);
+            ctx.fillStyle = palette.earInner;
+            ctx.fill();
+            ctx.restore();
+          }
+        } else if (rig.spec.ear.style === 'bunny-long') {
           for (const [earSide, earAnchor] of [
             [1, rig.earL],
             [-1, rig.earR],
@@ -2952,12 +3363,18 @@ export class CatSdfWorkspace {
       if (!rg.rimKind) continue;
       const rk = rg.rimKind;
       const selfBit = 1 << rg.part;
-      const mask = rk === 1
+      const mask = rk === 1 || rk === 4
         ? selfBit
         : rk === 2
           ? selfBit | (1 << PART_EAR_L) | (1 << PART_EAR_R)
           : selfBit | (1 << PART_SKULL);
-      const sepMin = rk === 3 ? (rig.spec.ear.style.startsWith('pointed-') ? 5 : 2.2) : rk === 2 ? 0.8 : 0.6;
+      const sepMin = rk === 3
+        ? (rig.spec.ear.style.startsWith('pointed-') ? 5 : 2.2)
+        : rk === 4
+          ? 0.45
+          : rk === 2
+            ? 0.8
+            : 0.6;
       const sepMax = rk === 3 ? (rig.spec.ear.style.startsWith('pointed-') ? 14 : 9) : rk === 2 ? 5 : 3.6;
       const earTipScreen = rk === 3 && rig.spec.ear.style.startsWith('pointed-')
         ? projectIsoPoint(rg.part === PART_EAR_L ? rig.earL.tip : rig.earR.tip)
@@ -3597,17 +4014,59 @@ export class CatSdfWorkspace {
           okPts.forEach((p, idx) => (idx ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
           ctx.closePath();
           ctx.fill();
+          if (spec.id === 'shark' && mOpen > 0.28) {
+            ctx.fillStyle = '#ffffff';
+            for (let t = -3; t <= 3; t++) {
+              const pL = mDecal((t - 0.35) * 1.35, 2.0);
+              const pTip = mDecal(t * 1.35, 0.2);
+              const pR = mDecal((t + 0.35) * 1.35, 2.0);
+              if (pL.ok && pTip.ok && pR.ok) {
+                ctx.beginPath();
+                ctx.moveTo(pL.x, pL.y);
+                ctx.lineTo(pTip.x, pTip.y);
+                ctx.lineTo(pR.x, pR.y);
+                ctx.closePath();
+                ctx.fill();
+              }
+            }
+          }
         }
       }
-    } else if (!isCat && mCenter.facing > 0.10) {
-      const wHalf = 4.6 * spec.mouth.smileWidth;
+    } else if ((spec.billSnout || !isCat) && mCenter.facing > 0.10) {
+      const wHalf = 4.6 * spec.mouth.smileWidth * (spec.billSnout && spec.snout.wideMuzzle ? 1.45 : 1.0);
       const smilePts: DecalPt[] = [];
       for (let k = -4; k <= 4; k++) {
         const t = k / 4;
-        smilePts.push(mDecal(t * wHalf, t * t * 1.4 - 0.4));
+        smilePts.push(mDecal(t * wHalf, t * t * (spec.billSnout ? 0.5 : 1.4) - 0.4));
       }
       ctx.strokeStyle = palette.rim;
-      strokeDecal(smilePts, false, 1.15);
+      strokeDecal(smilePts, false, spec.billSnout ? 1.55 : 1.15);
+    }
+
+    if (spec.hasWhiskers) {
+      const snoutAnchor = rig.snoutTip ? lerp3(rig.headPoint(0, -1, 14), rig.snoutTip, 0.45) : rig.headPoint(0, -2, 18);
+      ctx.strokeStyle = palette.rim;
+      ctx.lineWidth = Math.max(1.25, 1.35);
+      for (const side of [1, -1] as const) {
+        const originW = add3(snoutAnchor, rig.headAxes.x, side * 5.2);
+        const origScr = projectIsoPoint(originW);
+        for (const [dy, tilt] of [
+          [-1.5, -0.18],
+          [0.8, 0.04],
+          [3.0, 0.24],
+        ] as const) {
+          const tipW = add3(
+            add3(originW, rig.headAxes.x, side * 12.5),
+            rig.headAxes.y,
+            dy + tilt * 8,
+          );
+          const tipScr = projectIsoPoint(tipW);
+          ctx.beginPath();
+          ctx.moveTo(origScr.x, origScr.y + dy * 0.45);
+          ctx.lineTo(tipScr.x, tipScr.y);
+          ctx.stroke();
+        }
+      }
     }
 
     ctx.restore();
@@ -3783,6 +4242,122 @@ export class CatSdfWorkspace {
         ctx.fillStyle = '#ff90ad';
         ctx.fill();
       }
+    } else if (prop.kind === 'cheese') {
+      const mouthScr = projectIsoPoint(rig.headPoint(0, -6.5, 17.5));
+      const pawL = rig.legs[0] ? projectIsoPoint(rig.legs[0].paw) : mouthScr;
+      const pawR = rig.legs[1] ? projectIsoPoint(rig.legs[1].paw) : mouthScr;
+      const cx = (mouthScr.x + pawL.x + pawR.x) / 3;
+      const cy = (mouthScr.y + pawL.y + pawR.y) / 3 + 1.5;
+      const sc = 0.78 + 0.22 * amt;
+      ctx.translate(cx, cy);
+      ctx.scale(sc, sc);
+
+      const featherColor = '#3f2e1f';
+      // Crisp bright highlight edge
+      ctx.fillStyle = '#ffe169';
+      ctx.strokeStyle = '#9c6712';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-8.5, 5.2);
+      ctx.lineTo(9.0, 2.8);
+      ctx.lineTo(0.8, -8.5);
+      ctx.closePath();
+      ctx.lineWidth = 4.2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      ctx.fillStyle = '#ffd152';
+      ctx.fill();
+      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = '#9c6712';
+      ctx.stroke();
+
+      ctx.fillStyle = '#b45309';
+      for (const [hx, hy, hr] of [
+        [-2.2, 2.2, 2.0],
+        [3.2, 0.8, 1.65],
+        [-0.2, -2.8, 1.4],
+      ] as const) {
+        ctx.beginPath();
+        ctx.arc(hx, hy, hr, 0, TAU);
+        ctx.fill();
+      }
+      void featherColor;
+    } else if (prop.kind === 'pebble') {
+      const offerW = lerp3(add3(rig.head, rig.headAxes.z, 10), add3(rig.chest, rig.headAxes.z, 14), 0.35);
+      const chestScr = projectIsoPoint(offerW);
+      const cx = chestScr.x;
+      const cy = chestScr.y + 4;
+      const rx = 7.4 * amt;
+      const ry = 5.0 * amt;
+
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx + 2.2, ry + 2.2, -0.18, 0, TAU);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, -0.18, 0, TAU);
+      ctx.fillStyle = '#8fa4b8';
+      ctx.fill();
+      ctx.lineWidth = 1.35;
+      ctx.strokeStyle = '#334155';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.ellipse(cx - 1.8, cy - 1.3, rx * 0.38, ry * 0.28, -0.25, 0, TAU);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.fill();
+    } else if (prop.kind === 'strawberry') {
+      const mScr = projectIsoPoint(rig.headPoint(0, -4.5, 18.5));
+      const nibble = Math.sin(pose.eyes.phase * 5.0) * 0.08 * amt;
+      const cx = mScr.x + 2;
+      const cy = mScr.y + 3.5;
+      ctx.translate(cx, cy);
+      ctx.scale(0.85 + 0.15 * amt, 0.85 + 0.15 * amt);
+      ctx.rotate(nibble);
+
+      ctx.beginPath();
+      ctx.moveTo(0, 7.2);
+      ctx.bezierCurveTo(-7.2, 4.2, -6.8, -4.8, 0, -5.2);
+      ctx.bezierCurveTo(6.8, -4.8, 7.2, 4.2, 0, 7.2);
+      ctx.closePath();
+      ctx.lineWidth = 3.6;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      ctx.fillStyle = '#ef4460';
+      ctx.fill();
+      ctx.lineWidth = 1.0;
+      ctx.strokeStyle = '#9f1239';
+      ctx.stroke();
+
+      // Tiny pale strawberry seeds
+      ctx.fillStyle = '#fde68a';
+      for (const [sx, sy] of [
+        [-2.2, -1.2],
+        [2.0, -0.8],
+        [-1.0, 2.0],
+        [1.8, 2.2],
+        [0, 4.0],
+      ] as const) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, 0.65, 0, TAU);
+        ctx.fill();
+      }
+
+      // Fresh green calyx crown leaves
+      ctx.fillStyle = '#4ade80';
+      ctx.strokeStyle = '#166534';
+      ctx.lineWidth = 0.8;
+      for (const ang of [-0.55, 0, 0.55]) {
+        ctx.save();
+        ctx.translate(0, -4.8);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.ellipse(0, -1.8, 1.8, 3.2, 0, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     }
     ctx.restore();
   }
@@ -3867,11 +4442,18 @@ export class CatSdfWorkspace {
     this.traceSmoothLoops(ctx, this.extractContours(this.mergedGrid, RIG_OUTLINE, 6));
     ctx.fill();
 
-    // 5. Solid Continuous Coat Base Fill
+    // 5. Solid Continuous Coat Base Fill (+ crisp subtle outline on near-white coats so white wings never vanish into border)
     const furContours = this.extractContours(this.mergedGrid, 0, 1);
     ctx.fillStyle = palette.fur;
     this.traceSmoothLoops(ctx, furContours);
     ctx.fill();
+    if (palette.furRgb[0] > 235 && palette.furRgb[1] > 230 && palette.furRgb[2] > 225) {
+      ctx.strokeStyle = palette.rim;
+      ctx.lineWidth = Math.max(0.95, 1.05 / Math.max(0.3, rigScale));
+      ctx.globalAlpha = 0.34;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
 
     // 6. Clipped Coat Markings / Pattern / Horns / Stripes / Clownfish Bands
     if (speciesId !== 'cat' || coatId === 'tuxedo' || coatId === 'calico') {
@@ -3945,7 +4527,9 @@ export class CatSdfWorkspace {
       const earLT = projectIsoPoint(rig.earL.tip);
       const earRT = projectIsoPoint(rig.earR.tip);
       const yuzuClear = pose.prop?.kind === 'yuzu' && pose.prop.amount > 0.2 ? 12 : 0;
-      const topClearY = Math.min(headScr.y - 26 - yuzuClear, earLT.y, earRT.y) - 6;
+      const shellClear = rig.spec.hasShell ? 14 : 0;
+      const bubbleClear = speciesId === 'axolotl' ? 16 : 0;
+      const topClearY = Math.min(headScr.y - 26 - yuzuClear - shellClear - bubbleClear, earLT.y, earRT.y) - 6;
       const pop = 0.78 + 0.22 * extras.meowMix;
       const fontSize = Math.round(16 * pop);
       ctx.save();

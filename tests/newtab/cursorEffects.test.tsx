@@ -1665,13 +1665,13 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
         expect(fillTextSeen).toContain('BREACH!');
       } else if (tc.species === 'horse') {
         const horseInternals = engine as unknown as { poseShown: Float32Array };
-        // POSE_FLAT_MAP index 9 is pelvis.y, index 13 is chest.y (tall standing leg clearance)
-        expect(horseInternals.poseShown[9]).toBeGreaterThan(36);
-        expect(horseInternals.poseShown[13]).toBeGreaterThan(38);
+        // POSE_FLAT_MAP index 9 is pelvis.y, index 13 is chest.y (exact Pitterpat standing leg clearance)
+        expect(horseInternals.poseShown[9]).toBeGreaterThan(33);
+        expect(horseInternals.poseShown[13]).toBeGreaterThan(35);
       } else if (tc.species === 'tortoise') {
         const tortInternals = engine as unknown as { poseShown: Float32Array };
-        // Elevated shell clearance so pillar legs stand clearly below plastron
-        expect(tortInternals.poseShown[9]).toBeGreaterThan(19);
+        // Exact Pitterpat shell clearance so short sturdy pillar legs stand cleanly below plastron
+        expect(tortInternals.poseShown[9]).toBeGreaterThan(16.5);
       }
 
       for (const expectedColor of tc.expectedFills) {

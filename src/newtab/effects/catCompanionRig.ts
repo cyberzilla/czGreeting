@@ -338,13 +338,17 @@ function computeEarSlice(
   const sweepOut = 1 - Math.pow(1 - f, 1.9);
   const sweepIn = 1 - Math.pow(1 - f, 1.6);
   const sweepTh = 1 - Math.pow(1 - f, 1.5);
+  const scale =
+    earSpec?.style === 'pointed-horse'
+      ? Math.max(0.55, Math.min(1.0, (earSpec?.height ?? EAR_H) / 14))
+      : hScale;
   const widthScale =
     earSpec?.style === 'pointed-shiba'
       ? 1.06
       : earSpec?.style === 'pointed-wolf'
         ? 0.96
         : earSpec?.style === 'pointed-horse'
-          ? 0.56 * mix(1.0, 0.72, Math.max(0, (f - 0.65) / 0.35))
+          ? 0.42 * mix(1.0, 0.72, Math.max(0, (f - 0.65) / 0.35)) * Math.min(1.0, scale)
           : 1.0;
   const o = 1 + 10.4 * Math.pow(sweepOut, 0.86) * widthScale;
   const inn = 1 + 12.5 * Math.pow(sweepIn, 0.86) * widthScale;
@@ -408,7 +412,9 @@ function solveCatRig(pose: CatRigPose, speciesId: CursorPetSpecies = 'cat'): Res
   backDir = norm3(add3(backDir, spineDir, -dot3(backDir, spineDir)), v3(0, 1, 0));
   const midLift = spec.locomotion === 'swimmer'
     ? 0.5
-    : clamp(1.5 + (28 - spineLen) * 0.35, -2, 7);
+    : spec.id === 'cat' || spec.id === 'shiba' || spec.id === 'wolf'
+      ? clamp(1.5 + (28 - spineLen) * 0.35, -2, 7)
+      : clamp(0.4 + (26 - spineLen) * 0.2, -1.5, 4);
   let midLocal = add3(lerp3(pel, ch, 0.5), backDir, midLift);
 
   const swimWaveAmp = spec.locomotion === 'swimmer' ? (pose.swim?.waveAmp ?? 0.25) : 0;
@@ -1258,21 +1264,22 @@ export class CatSdfWorkspace {
       pushOriented(PART_BODY, add3(rearPt, rig.backDir, 12.2), torsoSide, rig.backDir, torsoFwd, 1.6, 4.2, 4.4, null);
     }
     if (spec.hasShell) {
-      // Domed tortoise carapace + crisp narrower Cream plastron elevated well above floor + dorsal scutes
-      const shellC = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, 8.2);
-      pushOriented(PART_BODY, shellC, torsoSide, rig.backDir, torsoFwd, 17.8, 14.5, 20.8, floorY);
-      const plastronC = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, -0.8);
-      pushOriented(PART_BODY, plastronC, torsoSide, rig.backDir, torsoFwd, 17.2, 3.0, 20.8, floorY);
+      // Pitterpat tortoise.rs: DOME [vec3(-0.070,0,0.270), vec3(0.265,0.240,0.195)] -> width ~20.5, height ~16.5, len ~22.5
+      // Plastron at z=0.205 (y ~ 16.4, r_z = 4.4 -> bottom ~ 12.0 above ground)
+      const shellC = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, 5.2);
+      pushOriented(PART_BODY, shellC, torsoSide, rig.backDir, torsoFwd, 20.5, 16.5, 22.8, floorY);
+      const plastronC = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, -1.6);
+      pushOriented(PART_BODY, plastronC, torsoSide, rig.backDir, torsoFwd, 21.8, 4.0, 24.4, floorY);
       const scuteOffsets: ReadonlyArray<readonly [number, number, number, number]> = [
         [0, 16.5, 3.0, 5.5],
         [0, 15.4, -7.2, 5.3],
-        [8.4, 13.8, 1.4, 4.6],
-        [-8.4, 13.8, 1.4, 4.6],
-        [8.0, 12.6, -8.4, 4.5],
-        [-8.0, 12.6, -8.4, 4.5],
+        [9.0, 13.8, 1.4, 4.8],
+        [-9.0, 13.8, 1.4, 4.8],
+        [8.6, 12.6, -8.4, 4.7],
+        [-8.6, 12.6, -8.4, 4.7],
       ];
       for (const [sx, sy, sz, sr] of scuteOffsets) {
-        const sp = add3(add3(add3(shellC, torsoSide, sx), rig.backDir, sy - 8.2), torsoFwd, sz);
+        const sp = add3(add3(add3(shellC, torsoSide, sx), rig.backDir, sy - 5.2), torsoFwd, sz);
         pushSphere(PART_BODY, sp, sr, floorY);
       }
     }
@@ -2050,8 +2057,9 @@ export class CatSdfWorkspace {
     const standBlend =
       rig.spec.locomotion === 'swimmer' || rig.spec.hasShell
         ? 0
-        : smoothstep(4, 11, crouchDrop) *
-          (1 - smoothstep(0.2, 0.6, Math.abs(pose.root.roll)));
+        : (rig.spec.id === 'cat' || rig.spec.id === 'shiba' || rig.spec.id === 'wolf' || rig.spec.id === 'goat' || rig.spec.id === 'sheep' || rig.spec.id === 'cow')
+          ? smoothstep(4, 11, crouchDrop) * (1 - smoothstep(0.2, 0.6, Math.abs(pose.root.roll)))
+          : smoothstep(5, 11, crouchDrop) * 0.72 * (1 - smoothstep(0.2, 0.6, Math.abs(pose.root.roll)));
 
     if (standBlend > 0.02) {
       const pawEndIdx = this.ranges
@@ -2866,6 +2874,11 @@ export class CatSdfWorkspace {
               const md = Math.hypot(wx - mp.x, wy - mp.y, wz - mp.z) - 6.8;
               if (md < pointSdf) pointSdf = md;
             }
+            if (rig.tail.length > 0) {
+              const tp0 = rig.tail[0];
+              const td = Math.hypot(wx - tp0.x, wy - tp0.y, wz - tp0.z) - 5.2;
+              if (td < pointSdf) pointSdf = td;
+            }
             if (coatId === 'pinto') {
               const { tSpine, sideOff, dorsalOff } = evalTorso();
               const dSaddle = Math.hypot((tSpine - 0.52) / 0.24, (dorsalOff - 2.0) / 10.5, (sideOff - 1.5) / 12.5);
@@ -3164,15 +3177,15 @@ export class CatSdfWorkspace {
           let plastronSdf = 6;
           let carapaceSdf = 6;
           if (part === PART_BODY) {
-            const shellMid = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, 8.2);
+            const shellMid = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, 5.2);
             const dxS = (wx - shellMid.x) * torsoSide.x + (wy - shellMid.y) * torsoSide.y + (wz - shellMid.z) * torsoSide.z;
             const dyU = (wx - shellMid.x) * rig.backDir.x + (wy - shellMid.y) * rig.backDir.y + (wz - shellMid.z) * rig.backDir.z;
             const dzF = (wx - shellMid.x) * spineFwd.x + (wy - shellMid.y) * spineFwd.y + (wz - shellMid.z) * spineFwd.z;
-            const radialShell = Math.hypot(dxS / 18.5, dzF / 21.5);
-            if (dyU < -7.6 && radialShell < 1.15) {
-              plastronSdf = dyU + 7.6;
-            } else if (dyU >= -7.0 && radialShell < 1.08) {
-              carapaceSdf = Math.max(-7.0 - dyU, (radialShell - 1.08) * 20);
+            const radialShell = Math.hypot(dxS / 21.5, dzF / 24.5);
+            if (dyU < -4.2 && radialShell < 1.15) {
+              plastronSdf = dyU + 4.2;
+            } else if (dyU >= -3.8 && radialShell < 1.08) {
+              carapaceSdf = Math.max(-3.8 - dyU, (radialShell - 1.08) * 20);
             }
           }
           gridA[c] = clamp(plastronSdf, -6, 6);

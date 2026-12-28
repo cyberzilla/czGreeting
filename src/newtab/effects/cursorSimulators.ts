@@ -1833,15 +1833,18 @@ function makeDefaultPoseForSpecies(speciesId: CursorPetSpecies): CatRigPose {
     return p;
   }
   if (speciesId === 'wolf') {
-    p.chest.y = 31;
-    p.head.y = 55;
+    p.pelvis.y = 33.2;
+    p.chest.y = 35.5;
+    p.head.y = 58.2;
     p.tail.lift = -22 * CAT_DEG;
     p.tail.curlUp = 28 * CAT_DEG;
     p.tail.side = 8 * CAT_DEG;
     return p;
   }
   if (speciesId === 'goat') {
-    p.head.y = 55;
+    p.pelvis.y = 32.0;
+    p.chest.y = 33.1;
+    p.head.y = 55.6;
     p.tail.lift = 58 * CAT_DEG;
     p.tail.curlUp = 18 * CAT_DEG;
     p.tail.ground = 0;
@@ -1881,83 +1884,83 @@ function makeDefaultPoseForSpecies(speciesId: CursorPetSpecies): CatRigPose {
     return p;
   }
   if (speciesId === 'horse') {
-    p.pelvis = { x: 0, y: 44.0, z: -19.5, roll: 0 };
-    p.chest = { x: 0, y: 46.5, z: 16.5, roll: 0 };
-    p.head = { x: 0, y: 70.0, z: 26.5, yaw: 0, pitch: 0.16, roll: 0 };
-    p.legFL = { x: 7.6, y: 0, z: 17.5, curl: 0 };
-    p.legFR = { x: -7.6, y: 0, z: 17.5, curl: 0 };
-    p.legBL = { x: 7.6, y: 0, z: -19.5, curl: 0 };
-    p.legBR = { x: -7.6, y: 0, z: -19.5, curl: 0 };
-    p.tail = { lift: -14 * CAT_DEG, side: 22 * CAT_DEG, curlUp: -66 * CAT_DEG, curlSide: 0, wave: 0.08, phase: 0, ground: 0.15 };
+    p.pelvis = { x: 0, y: 37.6, z: -18.5, roll: 0 };
+    p.chest = { x: 0, y: 39.2, z: 14.5, roll: 0 };
+    p.head = { x: 0, y: 65.2, z: 24.5, yaw: 0, pitch: 0.14, roll: 0 };
+    p.legFL = { x: 8.6, y: 0, z: 14.5, curl: 0 };
+    p.legFR = { x: -8.6, y: 0, z: 14.5, curl: 0 };
+    p.legBL = { x: 9.2, y: 0, z: -19.5, curl: 0 };
+    p.legBR = { x: -9.2, y: 0, z: -19.5, curl: 0 };
+    p.tail = { lift: -64 * CAT_DEG, side: 10 * CAT_DEG, curlUp: -16 * CAT_DEG, curlSide: 0, wave: 0.08, phase: 0, ground: 0.25 };
     return p;
   }
   if (speciesId === 'rabbit') {
-    p.pelvis = { x: 0, y: 24.5, z: -13.0, roll: 0 };
-    p.chest = { x: 0, y: 26.0, z: 11.5, roll: 0 };
-    p.head = { x: 0, y: 34.5, z: 18.5, yaw: 0, pitch: 0, roll: 0 };
+    p.pelvis = { x: 0, y: 22.0, z: -12.5, roll: 0 };
+    p.chest = { x: 0, y: 24.0, z: 11.5, roll: 0 };
+    p.head = { x: 0, y: 42.5, z: 18.5, yaw: 0, pitch: 0, roll: 0 };
     p.earL = { pitch: -0.04, splay: 0.14 };
     p.earR = { pitch: -0.04, splay: 0.14 };
-    p.legFL = { x: 8.4, y: 0, z: 15.0, curl: 0 };
-    p.legFR = { x: -8.4, y: 0, z: 15.0, curl: 0 };
-    p.legBL = { x: 9.8, y: 0, z: -10.5, curl: 0 };
-    p.legBR = { x: -9.8, y: 0, z: -10.5, curl: 0 };
+    p.legFL = { x: 7.4, y: 0, z: 13.5, curl: 0 };
+    p.legFR = { x: -7.4, y: 0, z: 13.5, curl: 0 };
+    p.legBL = { x: 10.6, y: 0, z: -4.5, curl: 0 };
+    p.legBR = { x: -10.6, y: 0, z: -4.5, curl: 0 };
     p.tail = { lift: 32 * CAT_DEG, side: 14 * CAT_DEG, curlUp: 16 * CAT_DEG, curlSide: 0, wave: 0, phase: 0, ground: 0 };
     return p;
   }
   if (speciesId === 'gecko') {
-    p.pelvis = { x: 0, y: 16.5, z: -14.0, roll: 0 };
-    p.chest = { x: 0, y: 17.5, z: 12.2, roll: 0 };
-    p.head = { x: 0, y: 20.5, z: 22.5, yaw: 0, pitch: 0.04, roll: 0 };
-    p.legFL = { x: 19.8, y: 0, z: 16.0, curl: 0 };
-    p.legFR = { x: -19.8, y: 0, z: 16.0, curl: 0 };
-    p.legBL = { x: 20.2, y: 0, z: -14.0, curl: 0 };
-    p.legBR = { x: -20.2, y: 0, z: -14.0, curl: 0 };
+    p.pelvis = { x: 0, y: 13.0, z: -14.5, roll: 0 };
+    p.chest = { x: 0, y: 14.0, z: 11.0, roll: 0 };
+    p.head = { x: 0, y: 24.5, z: 22.0, yaw: 0, pitch: 0.04, roll: 0 };
+    p.legFL = { x: 17.5, y: 0, z: 14.5, curl: 0 };
+    p.legFR = { x: -17.5, y: 0, z: 14.5, curl: 0 };
+    p.legBL = { x: 17.5, y: 0, z: -14.5, curl: 0 };
+    p.legBR = { x: -17.5, y: 0, z: -14.5, curl: 0 };
     p.tail = { lift: 6 * CAT_DEG, side: 22 * CAT_DEG, curlUp: 14 * CAT_DEG, curlSide: 0, wave: 0.18, phase: 0, ground: 0 };
     return p;
   }
   if (speciesId === 'panda') {
-    p.pelvis = { x: 0, y: 28.0, z: -14.0, roll: 0 };
-    p.chest = { x: 0, y: 30.0, z: 13.0, roll: 0 };
-    p.head = { x: 0, y: 40.0, z: 21.5, yaw: 0, pitch: 0, roll: 0 };
-    p.legFL = { x: 11.2, y: 0, z: 15.5, curl: 0 };
-    p.legFR = { x: -11.2, y: 0, z: 15.5, curl: 0 };
-    p.legBL = { x: 11.4, y: 0, z: -14.5, curl: 0 };
-    p.legBR = { x: -11.4, y: 0, z: -14.5, curl: 0 };
+    p.pelvis = { x: 0, y: 26.5, z: -14.0, roll: 0 };
+    p.chest = { x: 0, y: 29.0, z: 13.5, roll: 0 };
+    p.head = { x: 0, y: 49.0, z: 21.5, yaw: 0, pitch: 0, roll: 0 };
+    p.legFL = { x: 11.5, y: 0, z: 14.5, curl: 0 };
+    p.legFR = { x: -11.5, y: 0, z: 14.5, curl: 0 };
+    p.legBL = { x: 12.2, y: 0, z: -11.0, curl: 0 };
+    p.legBR = { x: -12.2, y: 0, z: -11.0, curl: 0 };
     p.tail = { lift: -10 * CAT_DEG, side: 0, curlUp: 5 * CAT_DEG, curlSide: 0, wave: 0, phase: 0, ground: 0 };
     return p;
   }
   if (speciesId === 'capybara') {
-    p.pelvis = { x: 0, y: 27.0, z: -13.5, roll: 0 };
-    p.chest = { x: 0, y: 28.2, z: 12.8, roll: 0 };
-    p.head = { x: 0, y: 37.0, z: 21.5, yaw: 0, pitch: 0.02, roll: 0 };
-    p.legFL = { x: 10.6, y: 0, z: 15.0, curl: 0 };
-    p.legFR = { x: -10.6, y: 0, z: 15.0, curl: 0 };
-    p.legBL = { x: 10.6, y: 0, z: -13.5, curl: 0 };
-    p.legBR = { x: -10.6, y: 0, z: -13.5, curl: 0 };
+    p.pelvis = { x: 0, y: 25.5, z: -14.5, roll: 0 };
+    p.chest = { x: 0, y: 27.5, z: 14.0, roll: 0 };
+    p.head = { x: 0, y: 44.5, z: 21.5, yaw: 0, pitch: 0.02, roll: 0 };
+    p.legFL = { x: 10.2, y: 0, z: 14.0, curl: 0 };
+    p.legFR = { x: -10.2, y: 0, z: 14.0, curl: 0 };
+    p.legBL = { x: 10.8, y: 0, z: -14.5, curl: 0 };
+    p.legBR = { x: -10.8, y: 0, z: -14.5, curl: 0 };
     p.tail = { lift: 0, side: 0, curlUp: 0, curlSide: 0, wave: 0, phase: 0, ground: 0 };
     return p;
   }
   if (speciesId === 'mouse') {
-    p.pelvis = { x: 0, y: 20.5, z: -12.5, roll: 0 };
-    p.chest = { x: 0, y: 21.8, z: 10.5, roll: 0 };
-    p.head = { x: 0, y: 29.0, z: 19.5, yaw: 0, pitch: 0.04, roll: 0 };
+    p.pelvis = { x: 0, y: 18.5, z: -10.5, roll: 0 };
+    p.chest = { x: 0, y: 19.8, z: 9.0, roll: 0 };
+    p.head = { x: 0, y: 34.0, z: 16.5, yaw: 0, pitch: 0.04, roll: 0 };
     p.earL = { pitch: -0.08, splay: 0.14 };
     p.earR = { pitch: -0.08, splay: 0.14 };
-    p.legFL = { x: 7.2, y: 0, z: 11.5, curl: 0 };
-    p.legFR = { x: -7.2, y: 0, z: 11.5, curl: 0 };
-    p.legBL = { x: 8.6, y: 0, z: -10.5, curl: 0 };
-    p.legBR = { x: -8.6, y: 0, z: -10.5, curl: 0 };
+    p.legFL = { x: 6.2, y: 0, z: 10.2, curl: 0 };
+    p.legFR = { x: -6.2, y: 0, z: 10.2, curl: 0 };
+    p.legBL = { x: 8.8, y: 0, z: -5.5, curl: 0 };
+    p.legBR = { x: -8.8, y: 0, z: -5.5, curl: 0 };
     p.tail = { lift: 8 * CAT_DEG, side: 48 * CAT_DEG, curlUp: 10 * CAT_DEG, curlSide: 42 * CAT_DEG, wave: 0, phase: 0, ground: 1 };
     return p;
   }
   if (speciesId === 'duck') {
-    p.pelvis = { x: 0, y: 23.0, z: -10.5, roll: 0 };
-    p.chest = { x: 0, y: 25.8, z: 9.5, roll: 0 };
-    p.head = { x: 0, y: 42.5, z: 16.5, yaw: 0, pitch: 0, roll: 0 };
+    p.pelvis = { x: 0, y: 21.5, z: -11.0, roll: 0 };
+    p.chest = { x: 0, y: 25.0, z: 9.5, roll: 0 };
+    p.head = { x: 0, y: 49.0, z: 14.5, yaw: 0, pitch: 0, roll: 0 };
     p.legFL = { x: 10, y: 14, z: 6, curl: 0 };
     p.legFR = { x: -10, y: 14, z: 6, curl: 0 };
-    p.legBL = { x: 7.4, y: 0, z: 2.0, curl: 0 };
-    p.legBR = { x: -7.4, y: 0, z: 2.0, curl: 0 };
+    p.legBL = { x: 8.2, y: 0, z: 2.4, curl: 0 };
+    p.legBR = { x: -8.2, y: 0, z: 2.4, curl: 0 };
     p.tail = { lift: 32 * CAT_DEG, side: 0, curlUp: 18 * CAT_DEG, curlSide: 0, wave: 0, phase: 0, ground: 0 };
     p.wings = { spread: 0.14, flap: 0, sweep: 0.15 };
     return p;
@@ -1993,13 +1996,13 @@ function makeDefaultPoseForSpecies(speciesId: CursorPetSpecies): CatRigPose {
     return p;
   }
   if (speciesId === 'tortoise') {
-    p.pelvis = { x: 0, y: 22.0, z: -13.0, roll: 0 };
-    p.chest = { x: 0, y: 22.5, z: 12.5, roll: 0 };
-    p.head = { x: 0, y: 26.5, z: 27.5, yaw: 0, pitch: 0.04, roll: 0 };
-    p.legFL = { x: 16.5, y: 0, z: 16.5, curl: 0 };
-    p.legFR = { x: -16.5, y: 0, z: 16.5, curl: 0 };
-    p.legBL = { x: 16.8, y: 0, z: -15.5, curl: 0 };
-    p.legBR = { x: -16.8, y: 0, z: -15.5, curl: 0 };
+    p.pelvis = { x: 0, y: 18.4, z: -15.5, roll: 0 };
+    p.chest = { x: 0, y: 19.2, z: 11.5, roll: 0 };
+    p.head = { x: 0, y: 34.5, z: 25.5, yaw: 0, pitch: 0.04, roll: 0 };
+    p.legFL = { x: 17.5, y: 0, z: 13.0, curl: 0 };
+    p.legFR = { x: -17.5, y: 0, z: 13.0, curl: 0 };
+    p.legBL = { x: 17.0, y: 0, z: -16.5, curl: 0 };
+    p.legBR = { x: -17.0, y: 0, z: -16.5, curl: 0 };
     p.tail = { lift: -16 * CAT_DEG, side: 0, curlUp: 0, curlSide: 0, wave: 0, phase: 0, ground: 1 };
     return p;
   }
@@ -2153,11 +2156,11 @@ function buildTortoisePlodPose(cycle: number): CatRigPose {
   const diag = Math.sin(a);
   const strideZ = 4.5;
   const liftY = 3.8;
-  p.legFL = { x: 16.5, y: Math.max(0, diag) * liftY, z: 16.5 + diag * strideZ, curl: 0 };
-  p.legBR = { x: -16.8, y: Math.max(0, diag) * liftY, z: -15.5 + diag * strideZ, curl: 0 };
-  p.legFR = { x: -16.5, y: Math.max(0, -diag) * liftY, z: 16.5 - diag * strideZ, curl: 0 };
-  p.legBL = { x: 16.8, y: Math.max(0, -diag) * liftY, z: -15.5 - diag * strideZ, curl: 0 };
-  p.head.z = 27.5 + Math.cos(a * 2) * 0.8;
+  p.legFL = { x: 17.5, y: Math.max(0, diag) * liftY, z: 13.0 + diag * strideZ, curl: 0 };
+  p.legBR = { x: -17.0, y: Math.max(0, diag) * liftY, z: -16.5 + diag * strideZ, curl: 0 };
+  p.legFR = { x: -17.5, y: Math.max(0, -diag) * liftY, z: 13.0 - diag * strideZ, curl: 0 };
+  p.legBL = { x: 17.0, y: Math.max(0, -diag) * liftY, z: -16.5 - diag * strideZ, curl: 0 };
+  p.head.z = 25.5 + Math.cos(a * 2) * 0.8;
   return p;
 }
 
@@ -2205,9 +2208,9 @@ function buildHoovedGaitPose(cycle: number, isRun: boolean, speciesId: CursorPet
     if (isHorse) {
       p.head.y += Math.sin(a - 0.55) * 3.0;
       p.head.pitch = 0.16 + Math.sin(a - 0.2) * 0.16;
-      p.tail.lift = (6 + Math.sin(a) * 6) * CAT_DEG;
-      p.tail.curlUp = (-84 + Math.cos(a) * 8) * CAT_DEG;
-      p.tail.ground = 0.08;
+      p.tail.lift = (-40 + Math.sin(a) * 6) * CAT_DEG;
+      p.tail.curlUp = (-34 + Math.cos(a) * 8) * CAT_DEG;
+      p.tail.ground = 0.18;
     } else {
       p.head.pitch = 0.04 + Math.sin(a) * 0.08;
     }
@@ -4344,12 +4347,12 @@ export class CatCompanionEngine {
         return sp;
       }
       if (speciesId === 'horse') {
-        sp.pelvis.y = 42.0;
-        sp.chest.y = 44.0;
-        sp.head = { x: 0, y: 50.0, z: 29.0, yaw: -0.10, pitch: 0.48, roll: 0 };
+        sp.pelvis.y = 35.5;
+        sp.chest.y = 37.2;
+        sp.head = { x: 0, y: 45.0, z: 27.5, yaw: -0.10, pitch: 0.44, roll: 0 };
         sp.earL = { pitch: 0.12, splay: 0.34 };
         sp.earR = { pitch: 0.12, splay: 0.34 };
-        sp.legBR = { x: -7.6, y: 2.0, z: -17.0, curl: 0.32 };
+        sp.legBR = { x: -9.2, y: 2.0, z: -17.0, curl: 0.32 };
         sp.eyes.open = 0;
         sp.shadow.scale = 1.02;
         return sp;
@@ -4379,25 +4382,25 @@ export class CatCompanionEngine {
         return sp;
       }
       if (speciesId === 'panda') {
-        sp.pelvis = { x: 0, y: 16.5, z: -12.0, roll: 0 };
-        sp.chest = { x: 0, y: 17.5, z: 11.0, roll: 0 };
-        sp.head = { x: 0, y: 21.5, z: 20.0, yaw: -0.10, pitch: 0.24, roll: 0 };
-        sp.legFL = { x: 10.4, y: 0, z: 19.5, curl: 0.45 };
-        sp.legFR = { x: -10.4, y: 0, z: 19.5, curl: 0.45 };
-        sp.legBL = { x: 10.5, y: 0, z: -17.5, curl: 0.35 };
-        sp.legBR = { x: -10.5, y: 0, z: -17.5, curl: 0.35 };
+        sp.pelvis = { x: 0, y: 15.5, z: -13.0, roll: 0 };
+        sp.chest = { x: 0, y: 16.5, z: 12.0, roll: 0 };
+        sp.head = { x: 0, y: 23.5, z: 20.5, yaw: -0.10, pitch: 0.24, roll: 0 };
+        sp.legFL = { x: 11.5, y: 0, z: 19.5, curl: 0.45 };
+        sp.legFR = { x: -11.5, y: 0, z: 19.5, curl: 0.45 };
+        sp.legBL = { x: 12.0, y: 0, z: -17.5, curl: 0.35 };
+        sp.legBR = { x: -12.0, y: 0, z: -17.5, curl: 0.35 };
         sp.eyes.open = 0;
         sp.shadow.scale = 1.08;
         return sp;
       }
       if (speciesId === 'capybara') {
-        sp.pelvis = { x: 0, y: 16.0, z: -11.5, roll: 0 };
-        sp.chest = { x: 0, y: 16.8, z: 10.8, roll: 0 };
-        sp.head = { x: 0, y: 21.5, z: 18.5, yaw: 0, pitch: 0.06, roll: 0 };
-        sp.legFL = { x: 9.0, y: 0, z: 8.5, curl: 0.9 };
-        sp.legFR = { x: -9.0, y: 0, z: 8.5, curl: 0.9 };
-        sp.legBL = { x: 9.0, y: 0, z: -7.5, curl: 0.9 };
-        sp.legBR = { x: -9.0, y: 0, z: -7.5, curl: 0.9 };
+        sp.pelvis = { x: 0, y: 14.5, z: -13.0, roll: 0 };
+        sp.chest = { x: 0, y: 15.5, z: 12.0, roll: 0 };
+        sp.head = { x: 0, y: 22.5, z: 20.0, yaw: 0, pitch: 0.06, roll: 0 };
+        sp.legFL = { x: 9.5, y: 0, z: 11.0, curl: 0.9 };
+        sp.legFR = { x: -9.5, y: 0, z: 11.0, curl: 0.9 };
+        sp.legBL = { x: 9.5, y: 0, z: -10.5, curl: 0.9 };
+        sp.legBR = { x: -9.5, y: 0, z: -10.5, curl: 0.9 };
         sp.eyes.open = 0;
         sp.shadow.scale = 1.08;
         return sp;

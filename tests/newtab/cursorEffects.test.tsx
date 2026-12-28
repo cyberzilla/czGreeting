@@ -1613,12 +1613,27 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
       }
       expect(fillTextSeen).toContain(tc.meowSpeech);
 
-      // 2. Chase cursor gait movement (hooved, bunny hop, gecko sprawl, panda/capy waddle, swim)
+      // 2. Chase cursor gait movement (hooved, bunny hop, gecko sprawl, panda/capy waddle, swim, duck airborne flight!)
       for (let f = 1; f <= 4; f++) {
         simNow += 64;
         const px = 320 + f * 20;
         engine.onMove(px, 260, simNow, 1);
         expect(engine.render({ ...makeRc(simNow, px, 260), dtMs: 64, dt: 4 }, tc.coat, tc.species)).toBe(true);
+      }
+
+      if (tc.species === 'duck') {
+        const duckInternals = engine as unknown as {
+          gaitMode: string;
+          poseShown: Float32Array;
+        };
+        engine.onMove(840, 260, simNow + 16, 1);
+        for (let f = 1; f <= 6; f++) {
+          simNow += 18;
+          expect(engine.render({ ...makeRc(simNow, 840, 260), dtMs: 18, dt: 1.1 }, tc.coat, tc.species)).toBe(true);
+        }
+        expect(duckInternals.gaitMode).toBe('run');
+        // POSE_FLAT_MAP index 1 is root.y (duck soars well above ground during flight)
+        expect(duckInternals.poseShown[1]).toBeGreaterThan(20);
       }
 
       // 3. Click interaction (left click + middle 'both' click)
@@ -1637,6 +1652,26 @@ describe('Cursor Effects Engine, Settings Controls, SVG Pointers, and Website To
         expect(fillTextSeen).toContain('BINKY!');
       } else if (tc.species === 'frog') {
         expect(strokeStylesSeen).toContain('#f46d8c');
+      } else if (tc.species === 'shark') {
+        // Pelagic shark opens jaws revealing sharp white teeth on lunge bite and never emits idle clownfish bubbles!
+        expect(fillTextSeen).toContain('CHOMP!');
+        expect(fillStylesSeen).toContain('#ffffff');
+        const sharkInternals = engine as unknown as { floatFx: Array<{ kind: string }> };
+        expect(sharkInternals.floatFx.some((fx) => fx.kind === 'bubble')).toBe(false);
+        simNow += 120;
+        engine.onClick(400, 260, simNow, 1, 'both');
+        simNow += 200;
+        expect(engine.render({ ...makeRc(simNow, 400, 260), dtMs: 120, dt: 7.5 }, tc.coat, tc.species)).toBe(true);
+        expect(fillTextSeen).toContain('BREACH!');
+      } else if (tc.species === 'horse') {
+        const horseInternals = engine as unknown as { poseShown: Float32Array };
+        // POSE_FLAT_MAP index 9 is pelvis.y, index 13 is chest.y (tall standing leg clearance)
+        expect(horseInternals.poseShown[9]).toBeGreaterThan(36);
+        expect(horseInternals.poseShown[13]).toBeGreaterThan(38);
+      } else if (tc.species === 'tortoise') {
+        const tortInternals = engine as unknown as { poseShown: Float32Array };
+        // Elevated shell clearance so pillar legs stand clearly below plastron
+        expect(tortInternals.poseShown[9]).toBeGreaterThan(19);
       }
 
       for (const expectedColor of tc.expectedFills) {

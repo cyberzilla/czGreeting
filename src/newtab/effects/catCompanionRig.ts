@@ -344,7 +344,7 @@ function computeEarSlice(
       : earSpec?.style === 'pointed-wolf'
         ? 0.96
         : earSpec?.style === 'pointed-horse'
-          ? 0.78
+          ? 0.56 * mix(1.0, 0.72, Math.max(0, (f - 0.65) / 0.35))
           : 1.0;
   const o = 1 + 10.4 * Math.pow(sweepOut, 0.86) * widthScale;
   const inn = 1 + 12.5 * Math.pow(sweepIn, 0.86) * widthScale;
@@ -531,19 +531,22 @@ function solveCatRig(pose: CatRigPose, speciesId: CursorPetSpecies = 'cat'): Res
     const spread = clamp(wPose.spread, 0, 1.25);
     const flap = clamp(wPose.flap, -1.2, 1.2);
     const sweep = clamp(wPose.sweep, -0.4, 1.2);
-    const shoulderOff = spec.id === 'penguin' ? 13.5 : 12.2;
-    const lenMul = spec.id === 'penguin' ? 16.5 : 17.5;
+    const shoulderOff = spec.id === 'penguin' ? 13.5 : 10.6;
+    const lenMul = spec.id === 'penguin' ? 16.5 : 26.5;
     for (const side of [1, -1] as const) {
-      const root = add3(add3(shoulderBase, wOut, side * shoulderOff), wUp, spec.id === 'penguin' ? -1.5 : 0.5);
-      const outReach = 4.5 + spread * lenMul;
-      const dropY = -12.5 * (1 - spread * 0.72) + flap * 10.5;
-      const backShift = 5.5 + sweep * 9.5;
-      const midPt = add3(add3(add3(root, wOut, side * (outReach * 0.52)), wUp, dropY * 0.46), wBack, backShift * 0.45);
+      const wingLiftRoot = spec.id === 'penguin' ? -1.5 : 2.0 + Math.max(0, spread - 0.35) * 5.5;
+      const root = add3(add3(shoulderBase, wOut, side * shoulderOff), wUp, wingLiftRoot);
+      const outReach = (spec.id === 'duck' ? 6.0 : 4.5) + spread * lenMul;
+      const dropY = spec.id === 'penguin'
+        ? -12.5 * (1 - spread * 0.72) + flap * 10.5
+        : mix(-11.5, 16.5, clamp(spread, 0, 1)) + flap * 14.5;
+      const backShift = 5.0 + sweep * 9.5;
+      const midPt = add3(add3(add3(root, wOut, side * (outReach * 0.50)), wUp, dropY * 0.55), wBack, backShift * 0.45);
       const tipPt = add3(add3(add3(root, wOut, side * outReach), wUp, dropY), wBack, backShift);
       wings.push({
         side,
         pts: [root, midPt, tipPt],
-        radii: spec.id === 'penguin' ? [5.0, 5.4, 2.8] : [5.4, 6.4, 3.0],
+        radii: spec.id === 'penguin' ? [5.0, 5.4, 2.8] : spread > 0.55 ? [6.2, 8.6, 4.6] : [5.2, 6.2, 2.9],
       });
     }
   }
@@ -571,7 +574,7 @@ function solveCatRig(pose: CatRigPose, speciesId: CursorPetSpecies = 'cat'): Res
     const tailRootLocal = add3(
       add3(add3(pel, spineDir, tailBackDist), fwdFlat, -3 - 7 * upFactor),
       backDir,
-      spec.tail.style === 'caudal' ? 0 : 3 * (1 - upFactor),
+      spec.tail.style === 'caudal' ? 0 : (spec.hasMane ? 5.5 : 3) * (1 - upFactor),
     );
     tailPts.push(xf.pt(tailRootLocal));
     const evalTailR = (idx: number) => {
@@ -819,23 +822,26 @@ function solveCatRig(pose: CatRigPose, speciesId: CursorPetSpecies = 'cat'): Res
       }
     : null;
 
-  const neckCtlLocal = add3(ch, spineDir, 6);
+  const neckCtlLocal = spec.hasMane
+    ? add3(lerp3(ch, v3(h.x, h.y, h.z), 0.46), v3(0, 3.5, -2.0), 1)
+    : add3(ch, spineDir, 6);
   const pelvisW = xf.pt(pel);
   const chestW = xf.pt(ch);
   const midW = xf.pt(midLocal);
   const manePts: Vec3[] = [];
   if (spec.hasMane) {
     const chUp = xf.dir(v3(0, 1, 0));
-    const headPtFore = headPoint(0, 16.5, 5.2);
-    const headPtPoll = headPoint(0, 19.8, -4.5);
-    const neckPtMid = add3(lerp3(headPtPoll, add3(chestW, chUp, 13.0), 0.45), xf.dir(v3(0, 0, -1)), 3.2);
-    const neckPtBase = add3(chestW, chUp, 12.2);
-    for (let i = 0; i <= 5; i++) {
-      const u = i / 5;
+    const chBack = xf.dir(v3(0, 0, -1));
+    const headPtFore = headPoint(0, 12.8, 7.2);
+    const headPtPoll = headPoint(0, 15.2, -5.2);
+    const neckBase = add3(chestW, chUp, 11.2);
+    const neckMid = add3(lerp3(headPtPoll, neckBase, 0.48), chBack, 5.2);
+    for (let i = 0; i <= 6; i++) {
+      const u = i / 6;
       manePts.push(
-        u < 0.35
-          ? lerp3(headPtFore, headPtPoll, u / 0.35)
-          : sampleQuad3(headPtPoll, neckPtMid, neckPtBase, (u - 0.35) / 0.65),
+        u < 0.28
+          ? lerp3(headPtFore, headPtPoll, u / 0.28)
+          : sampleQuad3(headPtPoll, neckMid, neckBase, (u - 0.28) / 0.72),
       );
     }
   }
@@ -1252,28 +1258,28 @@ export class CatSdfWorkspace {
       pushOriented(PART_BODY, add3(rearPt, rig.backDir, 12.2), torsoSide, rig.backDir, torsoFwd, 1.6, 4.2, 4.4, null);
     }
     if (spec.hasShell) {
-      // Domed tortoise carapace + wide lower plastron + subtle raised dorsal scute domes
-      const shellC = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, 6.2);
-      pushOriented(PART_BODY, shellC, torsoSide, rig.backDir, torsoFwd, 21.5, 17.5, 24.5, floorY);
-      const plastronC = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, -4.5);
-      pushOriented(PART_BODY, plastronC, torsoSide, rig.backDir, torsoFwd, 23.0, 4.4, 26.2, floorY);
+      // Domed tortoise carapace + crisp narrower Cream plastron elevated well above floor + dorsal scutes
+      const shellC = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, 8.2);
+      pushOriented(PART_BODY, shellC, torsoSide, rig.backDir, torsoFwd, 17.8, 14.5, 20.8, floorY);
+      const plastronC = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, -0.8);
+      pushOriented(PART_BODY, plastronC, torsoSide, rig.backDir, torsoFwd, 17.2, 3.0, 20.8, floorY);
       const scuteOffsets: ReadonlyArray<readonly [number, number, number, number]> = [
-        [0, 17.0, 3.5, 6.2],
-        [0, 15.8, -8.5, 6.0],
-        [10.2, 13.8, 1.5, 5.2],
-        [-10.2, 13.8, 1.5, 5.2],
-        [9.8, 12.6, -10.0, 5.0],
-        [-9.8, 12.6, -10.0, 5.0],
+        [0, 16.5, 3.0, 5.5],
+        [0, 15.4, -7.2, 5.3],
+        [8.4, 13.8, 1.4, 4.6],
+        [-8.4, 13.8, 1.4, 4.6],
+        [8.0, 12.6, -8.4, 4.5],
+        [-8.0, 12.6, -8.4, 4.5],
       ];
       for (const [sx, sy, sz, sr] of scuteOffsets) {
-        const sp = add3(add3(add3(shellC, torsoSide, sx), rig.backDir, sy - 6.2), torsoFwd, sz);
+        const sp = add3(add3(add3(shellC, torsoSide, sx), rig.backDir, sy - 8.2), torsoFwd, sz);
         pushSphere(PART_BODY, sp, sr, floorY);
       }
     }
     if (spec.hasMane && rig.manePts.length > 0) {
       for (let m = 0; m < rig.manePts.length; m++) {
         const u = m / Math.max(1, rig.manePts.length - 1);
-        const rad = m === 0 ? 4.0 : mix(4.6, 5.2, Math.sin(u * Math.PI));
+        const rad = m === 0 ? 4.4 : mix(5.4, 6.2, Math.sin(u * Math.PI));
         pushSphere(PART_BODY, rig.manePts[m], rad, floorY);
       }
     }
@@ -1445,10 +1451,11 @@ export class CatSdfWorkspace {
     }
     if (spec.snout.enabled) {
       const steps = 4;
+      const slope = spec.snout.downSlope ?? 1.4;
       for (let k = 0; k < steps; k++) {
         const t = k / (steps - 1);
         const lz = spec.snout.zOffset + spec.snout.len * t;
-        const ly = spec.snout.yOffset - t * 1.4;
+        const ly = spec.snout.yOffset - t * slope;
         const rad = mix(spec.snout.r0, spec.snout.r1, t);
         const wMul = spec.billSnout && spec.snout.wideMuzzle ? mix(1.18, 1.54, t) : spec.snout.wideMuzzle ? 1.24 : 1.04;
         const hMul = spec.billSnout ? mix(0.62, 0.38, t) : spec.snout.wideMuzzle ? 0.88 : 0.92;
@@ -1462,6 +1469,26 @@ export class CatSdfWorkspace {
           rad * hMul,
           rad * 0.95,
         );
+      }
+      if (spec.snout.jawRatio && spec.snout.jawRatio > 0) {
+        const jSteps = 3;
+        const jr = spec.snout.jawRatio;
+        for (let k = 0; k < jSteps; k++) {
+          const t = k / (jSteps - 1);
+          const lz = spec.snout.zOffset + 1.5 + spec.snout.len * 0.72 * t;
+          const ly = spec.snout.yOffset - 4.8 - t * (slope * 0.88);
+          const rad = mix(spec.snout.r0 * jr, spec.snout.r1 * jr * 0.85, t);
+          pushOriented(
+            PART_SKULL,
+            rig.headPoint(0, ly, lz),
+            rig.headAxes.x,
+            rig.headAxes.y,
+            rig.headAxes.z,
+            rad * 0.92,
+            rad * 0.78,
+            rad * 0.95,
+          );
+        }
       }
     }
     if (spec.hasCrownTuft) {
@@ -2018,10 +2045,12 @@ export class CatSdfWorkspace {
     }
 
     const baseFloor = pose.root.y;
+    const basePelvisY = rig.spec.standingPelvisY ?? 28;
+    const crouchDrop = basePelvisY - (pose.pelvis.y - baseFloor);
     const standBlend =
-      rig.spec.locomotion === 'swimmer'
+      rig.spec.locomotion === 'swimmer' || rig.spec.hasShell
         ? 0
-        : (1 - smoothstep(17, 24, pose.pelvis.y - baseFloor)) *
+        : smoothstep(4, 11, crouchDrop) *
           (1 - smoothstep(0.2, 0.6, Math.abs(pose.root.roll)));
 
     if (standBlend > 0.02) {
@@ -2066,7 +2095,17 @@ export class CatSdfWorkspace {
     const gEarL = this.partGrids[PART_EAR_L];
     const gEarR = this.partGrids[PART_EAR_R];
     const gTail = this.partGrids[PART_TAIL];
-    const legBlendK = 0.5 + 4.5 * (1 - standBlend);
+    const maxLegK = rig.spec.hasShell
+      ? 0.25
+      : rig.spec.locomotion === 'hooved' ||
+          rig.spec.locomotion === 'scurry' ||
+          rig.spec.locomotion === 'biped-waddle' ||
+          rig.spec.locomotion === 'hopper-bunny'
+        ? 1.5
+        : rig.spec.locomotion === 'waddle'
+          ? 2.2
+          : 4.5;
+    const legBlendK = rig.spec.hasShell ? 0.25 : 0.4 + maxLegK * (1 - standBlend);
 
     for (let i = 0; i < cells; i++) {
       let bodyU = smin(gBody[i], gSkull[i], 4);
@@ -2220,6 +2259,9 @@ export class CatSdfWorkspace {
     }
     if (speciesId === 'clownfish' && coatId === 'midnight') {
       return this.sampleSdfGrid(this.patchGridA, px, py) < 0;
+    }
+    if (speciesId === 'panda') {
+      return this.sampleSdfGrid(this.patchGridB, px, py) < 0;
     }
     return false;
   }
@@ -2821,7 +2863,7 @@ export class CatSdfWorkspace {
           } else if (part === PART_BODY) {
             for (let m = 0; m < rig.manePts.length; m++) {
               const mp = rig.manePts[m];
-              const md = Math.hypot(wx - mp.x, wy - mp.y, wz - mp.z) - 5.4;
+              const md = Math.hypot(wx - mp.x, wy - mp.y, wz - mp.z) - 6.8;
               if (md < pointSdf) pointSdf = md;
             }
             if (coatId === 'pinto') {
@@ -2839,10 +2881,12 @@ export class CatSdfWorkspace {
               (wy - info.lg.foot.y) * info.shinDir.y +
               (wz - info.lg.foot.z) * info.shinDir.z;
             if (coatId === 'bay' || coatId === 'moonlight') {
-              pointSdf = -4.2 - dHoof;
-            } else if (coatId === 'chestnut' || coatId === 'palomino') {
-              lightSdf = Math.max(dHoof + 0.6, -4.8 - dHoof);
+              pointSdf = -3.4 - dHoof;
+            } else if (coatId === 'chestnut') {
+              lightSdf = Math.max(dHoof + 0.8, -5.2 - dHoof);
               pointSdf = -0.6 - dHoof;
+            } else if (coatId === 'palomino') {
+              lightSdf = Math.max(dHoof + 1.6, -5.6 - dHoof);
             } else if (coatId === 'pinto') {
               pointSdf = -0.8 - dHoof;
             }
@@ -3011,7 +3055,7 @@ export class CatSdfWorkspace {
             if (coatId === 'harvest') {
               lightSdf = -2.2 - dPaw;
             }
-            accentSdf = -3.8 - dPaw;
+            accentSdf = -2.6 - dPaw;
           }
           gridA[c] = clamp(lightSdf, -6, 6);
           gridB[c] = clamp(accentSdf, -6, 6);
@@ -3120,15 +3164,15 @@ export class CatSdfWorkspace {
           let plastronSdf = 6;
           let carapaceSdf = 6;
           if (part === PART_BODY) {
-            const shellMid = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, 6.2);
+            const shellMid = add3(lerp3(rig.pelvis, rig.chest, 0.46), rig.backDir, 8.2);
             const dxS = (wx - shellMid.x) * torsoSide.x + (wy - shellMid.y) * torsoSide.y + (wz - shellMid.z) * torsoSide.z;
             const dyU = (wx - shellMid.x) * rig.backDir.x + (wy - shellMid.y) * rig.backDir.y + (wz - shellMid.z) * rig.backDir.z;
             const dzF = (wx - shellMid.x) * spineFwd.x + (wy - shellMid.y) * spineFwd.y + (wz - shellMid.z) * spineFwd.z;
-            const radialShell = Math.hypot(dxS / 22.5, dzF / 25.5);
-            if (dyU < -6.2 && radialShell < 1.15) {
-              plastronSdf = dyU + 6.2;
-            } else if (dyU >= -5.6 && radialShell < 1.06) {
-              carapaceSdf = Math.max(-5.6 - dyU, (radialShell - 1.06) * 20);
+            const radialShell = Math.hypot(dxS / 18.5, dzF / 21.5);
+            if (dyU < -7.6 && radialShell < 1.15) {
+              plastronSdf = dyU + 7.6;
+            } else if (dyU >= -7.0 && radialShell < 1.08) {
+              carapaceSdf = Math.max(-7.0 - dyU, (radialShell - 1.08) * 20);
             }
           }
           gridA[c] = clamp(plastronSdf, -6, 6);
@@ -3371,11 +3415,13 @@ export class CatSdfWorkspace {
       const sepMin = rk === 3
         ? (rig.spec.ear.style.startsWith('pointed-') ? 5 : 2.2)
         : rk === 4
-          ? 0.45
+          ? 0.30
           : rk === 2
             ? 0.8
-            : 0.6;
-      const sepMax = rk === 3 ? (rig.spec.ear.style.startsWith('pointed-') ? 14 : 9) : rk === 2 ? 5 : 3.6;
+            : rig.spec.hasShell || rig.spec.locomotion === 'hopper-bunny' || rig.spec.locomotion === 'hooved'
+              ? 0.28
+              : 0.6;
+      const sepMax = rk === 3 ? (rig.spec.ear.style.startsWith('pointed-') ? 14 : 9) : rk === 2 ? 5 : 3.2;
       const earTipScreen = rk === 3 && rig.spec.ear.style.startsWith('pointed-')
         ? projectIsoPoint(rg.part === PART_EAR_L ? rig.earL.tip : rig.earR.tip)
         : null;
